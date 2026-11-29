@@ -255,7 +255,7 @@ const LiveScheduleTab = ({ onOpenWeeklyPlanner }) => {
                       {joiningId === (nextClass.id || nextClass.session_id)
                         ? "Entering Class..."
                         : nextPhase === "upcoming"
-                        ? `Join opens at ${formatTime(new Date(new Date(nextClass.scheduled_at).getTime() - 20 * 60000).toISOString(), timezone)}`
+                        ? `Join opens at ${formatTime(new Date(new Date(nextClass.scheduled_at).getTime() - 15 * 60000).toISOString(), timezone)}`
                         : nextPhase === "live"
                         ? "Join Google Meet (Live Now)"
                         : minsToNext !== null && minsToNext > 0
@@ -415,7 +415,7 @@ const LiveScheduleTab = ({ onOpenWeeklyPlanner }) => {
                         {joiningId === sId
                           ? "Entering Class..."
                           : phase === "upcoming"
-                          ? `Join opens at ${formatTime(new Date(new Date(session.scheduled_at).getTime() - 20 * 60000).toISOString(), timezone)}`
+                          ? `Join opens at ${formatTime(new Date(new Date(session.scheduled_at).getTime() - 15 * 60000).toISOString(), timezone)}`
                           : phase === "live"
                           ? "Join Class (Live Now)"
                           : "Join Class (Google Meet)"}

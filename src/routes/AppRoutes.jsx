@@ -46,6 +46,7 @@ const TeacherMockScript = React.lazy(() => import("../pages/teacher/TeacherMockS
 const TeacherPaperReview = React.lazy(() => import("../pages/teacher/TeacherPaperReview"));
 const StudentMocks = React.lazy(() => import("../pages/student/StudentMocks"));
 
+const ClassroomPage = React.lazy(() => import("../pages/ClassroomPage"));
 const AdminV2Layout = React.lazy(() => import("../admin-v2/AdminV2Layout"));
 const v2 = (file, name) => React.lazy(() => import(`../admin-v2/views/${file}.tsx`).then((m) => ({ default: m[name] })));
 const V2 = {
@@ -172,6 +173,41 @@ const AdminAuthGate = () => {
   return <Outlet />;
 };
 
+// The class link works for logged-out visitors too: they see a "log in to
+// join" screen, and after logging in they come straight back to the class.
+const ClassroomGate = () => {
+  const { isLoggedIn, isInitialized, role } = useSelector((state) => state.auth);
+  const dispatch = useDispatch();
+  if (!isInitialized) return <LoadingSpinner />;
+  if (isLoggedIn && ["student", "teacher", "admin"].includes(role)) return <ClassroomPage />;
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
+      <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-8 text-center">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-500/15 text-indigo-300">
+          <i className="fas fa-video text-2xl" aria-hidden="true" />
+        </div>
+        <h1 className="text-2xl font-semibold text-white">
+          {isLoggedIn ? "This class is for its teacher and students" : "Log in to join your class"}
+        </h1>
+        <p className="mt-3 text-base text-slate-200">
+          {isLoggedIn
+            ? "Parents can follow attendance from the parent dashboard."
+            : "Use your Virtual City School account. You'll come straight back to the class."}
+        </p>
+        {!isLoggedIn && (
+          <button
+            type="button"
+            onClick={() => dispatch(setAuthModal({ type: "login" }))}
+            className="mt-6 h-11 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-base font-semibold"
+          >
+            Log in
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // Application route table
 const AppRoutes = () => {
   // One value per selector, so unrelated auth changes don't re-run the routes.
@@ -250,6 +286,9 @@ const AppRoutes = () => {
       <Route path="/mind-lab/eq-check" element={<EQSelfCheck />} />
       <Route path="/mind-lab/reasoning-test" element={<ReasoningTest />} />
       <Route path="/mind-lab/aptitude-practice" element={<AptitudePractice />} />
+
+      {/* In-portal video classroom (JaaS): teacher, admins and the class's students */}
+      <Route path="/classroom/:id" element={<ClassroomGate />} />
 
       {/* Student-Only Routes */}
       <Route element={<ProtectedRoute allowedRoles={["student"]} />}>

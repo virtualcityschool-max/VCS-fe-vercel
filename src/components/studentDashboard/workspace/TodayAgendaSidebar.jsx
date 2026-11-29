@@ -227,7 +227,7 @@ const TodayAgendaSidebar = ({
                       {joiningId === sId
                         ? "Entering Room..."
                         : phase === "upcoming"
-                        ? `Join opens at ${formatTime(new Date(new Date(session.scheduled_at).getTime() - 60 * 60000).toISOString(), timezone)}`
+                        ? `Join opens at ${formatTime(new Date(new Date(session.scheduled_at).getTime() - 15 * 60000).toISOString(), timezone)}`
                         : phase === "live"
                         ? "Enter Google Meet (Live Now)"
                         : diffMins !== null && diffMins > 0

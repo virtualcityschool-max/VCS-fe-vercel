@@ -49,6 +49,7 @@ export const AdminPlanClassModal: React.FC<{
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
   const [title, setTitle] = useState<string>('');
+  const [classMinutes, setClassMinutes] = useState<number>(60);
 
   // Scheduling fields
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -84,6 +85,7 @@ export const AdminPlanClassModal: React.FC<{
     setSelectedCourseId(reschedule.course ? String(reschedule.course) : '');
     setSelectedTeacherId(reschedule.teacher ? String(reschedule.teacher) : '');
     setTitle(reschedule.title || '');
+    setClassMinutes(Number(reschedule.class_minutes) || 60);
     setScheduledDate(date);
     setScheduledTime(time);
     setClassCount('1');
@@ -264,6 +266,7 @@ export const AdminPlanClassModal: React.FC<{
         course: Number(selectedCourseId),
         title: title.trim() || 'Live Class',
         scheduled_at: isoDateTime,
+        class_minutes: classMinutes,
         is_recurring: isRecurringSeries,
       };
 
@@ -536,6 +539,20 @@ export const AdminPlanClassModal: React.FC<{
                   placeholder="e.g. Add Math O Level - Unit 3 Lecture"
                   className={inputCls}
                 />
+              </Field>
+
+              <Field label="5. Class Length" required hint="Sets the end time students and the teacher see">
+                <select
+                  value={classMinutes}
+                  onChange={(e) => setClassMinutes(Number(e.target.value))}
+                  className={inputCls}
+                >
+                  {[30, 45, 60, 75, 90].map((m) => (
+                    <option key={m} value={m}>
+                      {m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : m === 90 ? '1 hour 30 minutes' : '1 hour 15 minutes'}
+                    </option>
+                  ))}
+                </select>
               </Field>
             </div>
 

@@ -7,6 +7,7 @@ import { AdminPlanClassModal } from '../components/common/AdminPlanClassModal';
 import { SessionChangeButtons, canChangeSession } from '../components/common/SessionChangeButtons';
 import { MissedClassesReview } from '../components/MissedClassesReview';
 // @ts-ignore
+import { classroomHref } from '../../utils/openMeet';
 import DigitalSessionClock from '../../components/common/DigitalSessionClock';
 
 type Phase = 'live' | 'late' | 'missed' | 'soon' | 'later' | 'ended' | 'cancelled';
@@ -27,7 +28,7 @@ const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m %
 // Live Classes: today's Google Meet classes with who is in them, and a Join
 // button so an admin can drop in and observe a class.
 export const LiveClassesView: React.FC = () => {
-  const { sessions = [], rawAttendanceAll = [], subjects = [], reload, tzIana, setCurrentView, resolveMissedSession, cancelUpcomingSession, endSession, can } = useApp() as any;
+  const { sessions = [], rawAttendanceAll = [], subjects = [], reload, tzIana, setCurrentView, resolveMissedSession, cancelUpcomingSession, setVideoProvider, endSession, can } = useApp() as any;
   const canResolve = can('manage_academics');
   const [mode, setMode] = useState<'upcoming' | 'past'>('upcoming');
   const [dayOffset, setDayOffset] = useState(0);
@@ -83,7 +84,7 @@ export const LiveClassesView: React.FC = () => {
         const r = s._raw || {};
         const start = new Date(r.scheduled_at);
         // A class ended by hand ends when it was ended, not at its planned time.
-        const end = r.ended_at ? new Date(r.ended_at) : new Date(start.getTime() + (r.duration_mins || 60) * 60000);
+        const end = r.ended_at ? new Date(r.ended_at) : new Date(start.getTime() + (r.class_minutes || r.duration_mins || 60) * 60000);
         const t = now;
         const att = attendanceBySession.get(String(r.id)) || [];
         const teacherJoined = att.some((a: any) => a.participant_role === 'teacher' && a.joined_at);
@@ -112,7 +113,7 @@ export const LiveClassesView: React.FC = () => {
         return {
           id: String(r.id), r, start, end, phase,
           title: r.title, course: r.course_title || subject?.name || '', batch: subject?.batchName || '',
-          teacher: r.teacher_name || 'No teacher', link: r.meeting_link || '',
+          teacher: r.teacher_name || 'No teacher', link: r.meeting_link || '', jaas: r.video_provider === 'jaas',
           expected: r.enrollment_count ?? null,
           teacherIn: att.some((a: any) => a.participant_role === 'teacher' && inNow(a)),
           // The site only sees someone press Join; Google Meet does not tell it when
@@ -191,7 +192,7 @@ export const LiveClassesView: React.FC = () => {
           </div>
           {x.link && (
             <div className="text-xs text-indigo-300/80 font-mono truncate mt-0.5 select-all hover:text-indigo-200">
-              {x.link.replace(/^https?:\/\//, '')}
+              {x.jaas ? 'VCS classroom (in the website)' : x.link.replace(/^https?:\/\//, '')}
             </div>
           )}
         </div>
@@ -228,7 +229,7 @@ export const LiveClassesView: React.FC = () => {
                   setCopiedId(x.id);
                   setTimeout(() => setCopiedId(null), 2000);
                 }}
-                title="Copy Google Meet Link"
+                title={x.jaas ? "Copy class link" : "Copy Google Meet Link"}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-[#1E2648] hover:bg-[#2A3563] text-slate-200 hover:text-white border border-[#2A3563]/50 transition"
               >
                 {copiedId === x.id ? (
@@ -244,19 +245,29 @@ export const LiveClassesView: React.FC = () => {
                 )}
               </button>
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(`Join Class: ${x.title || x.course}\nGoogle Meet Link: ${x.link}`)}`}
+                href={`https://wa.me/?text=${encodeURIComponent(`Join Class: ${x.title || x.course}\n${x.jaas ? 'Class link' : 'Google Meet Link'}: ${x.link}`)}`}
                 target="_blank"
                 rel="noreferrer"
-                title="Share Google Meet Link on WhatsApp"
+                title={x.jaas ? "Share class link on WhatsApp" : "Share Google Meet Link on WhatsApp"}
                 className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 transition"
               >
                 <Share2 className="w-3 h-3" />
               </a>
             </div>
           )}
+          {!ended && canResolve && (
+            <button
+              type="button"
+              onClick={() => setVideoProvider(x.id, x.jaas ? 'meet' : 'jaas')}
+              title={x.jaas ? 'Runs in the VCS classroom. Click to go back to Google Meet.' : 'Runs on Google Meet. Click to use the VCS classroom inside the website.'}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition whitespace-nowrap cursor-pointer ${x.jaas ? 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40 hover:bg-cyan-500/25' : 'bg-[#1E2648] text-slate-200 border-[#2A3563]/50 hover:bg-[#2A3563]'}`}
+            >
+              <Radio className="w-3 h-3" /> {x.jaas ? 'VCS classroom' : 'Meet'}
+            </button>
+          )}
           {!ended && x.link && (
             <a
-              href={x.link}
+              href={classroomHref(x.link)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap bg-[#6D5BFF] hover:bg-[#5B47FB] transition"

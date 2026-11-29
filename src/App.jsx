@@ -104,7 +104,9 @@ const AppInner = () => {
   const isAdminArea = location.pathname.startsWith("/admin");
   // The teacher portal (/teacher, /teacher/...), not the public tutor pages (/teachers...).
   const isTeacherArea = location.pathname === "/teacher" || location.pathname.startsWith("/teacher/");
-  const hasSidebar = isLoggedIn && !isAdminArea && (role === "teacher" || role === "student" || role === "parent");
+  // The in-portal video classroom uses the whole screen: no menus or bubbles.
+  const isClassroom = location.pathname.startsWith("/classroom/");
+  const hasSidebar = isLoggedIn && !isAdminArea && !isClassroom && (role === "teacher" || role === "student" || role === "parent");
 
   // Close mobile sidebar on route change
   useEffect(() => {
@@ -154,7 +156,7 @@ const AppInner = () => {
   // Blog/About without logging out. Its UserProfileDropdown already shows a
   // role label (Administrator/Tutor/Student/Guardian) next to the name, so
   // it's clear at a glance which dashboard is open.
-  const showNavbar = !isAdminArea && !isTeacherArea;
+  const showNavbar = !isAdminArea && !isTeacherArea && !isClassroom;
 
   return (
     <div className={`min-h-screen selection:bg-indigo-500/30 overflow-x-hidden ${isAdminArea ? "bg-[#0B1020]" : "bg-slate-950"}`}>
@@ -213,7 +215,7 @@ const AppInner = () => {
         {showNavbar && <LateFooter />}
 
         {/* Floating WhatsApp support button */}
-        {!isAdminArea && (
+        {!isAdminArea && !isClassroom && (
         <a
           href={waLink(`${WA_GENERAL} I was looking at: https://virtualcityschool.com${location.pathname}`)}
           target="_blank"

@@ -100,7 +100,7 @@ const StudentWorkspaceHeader = ({ onResolveOverdue, onJoinNextClass: _onJoinNext
   const isJoinWindowOpen = Boolean(activeNextSession) && canStudentJoin(activeNextSession);
   const isNextLive = Boolean(activeNextSession) && getSessionPhase(activeNextSession) === "live";
   const unlockDate = activeNextSession?.scheduled_at
-    ? new Date(new Date(activeNextSession.scheduled_at).getTime() - 20 * 60000)
+    ? new Date(new Date(activeNextSession.scheduled_at).getTime() - 15 * 60000)
     : null;
   const unlockTime = unlockDate ? formatTime(unlockDate.toISOString(), timezone) : "30m prior";
 

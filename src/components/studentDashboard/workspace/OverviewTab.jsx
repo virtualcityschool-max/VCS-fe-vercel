@@ -269,7 +269,7 @@ const OverviewTab = ({ onOpenSubmitModal }) => {
                           : isLive
                           ? "Enter Google Meet (Live Now)"
                           : phase === "upcoming"
-                          ? `Opens at ${formatTime(new Date(new Date(ses.scheduled_at).getTime() - 60 * 60000).toISOString(), timezone)}`
+                          ? `Opens at ${formatTime(new Date(new Date(ses.scheduled_at).getTime() - 15 * 60000).toISOString(), timezone)}`
                           : diffMins > 0
                           ? `Join Meet (Starts in ${diffMins}m)`
                           : "Enter Google Meet"}

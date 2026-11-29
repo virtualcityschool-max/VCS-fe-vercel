@@ -311,6 +311,11 @@ const AuthModals = () => {
   if (!isOpen) return null;
 
   const redirectToRolePortal = (userRole) => {
+    // Opened a class link while logged out: go straight back to the class.
+    if (/^\/classroom\/\d+\/?$/.test(window.location.pathname) && userRole !== "parent") {
+      navigate(window.location.pathname, { replace: true });
+      return;
+    }
     switch (userRole) {
       case "admin":
         navigate("/admin/overview", { replace: true });
