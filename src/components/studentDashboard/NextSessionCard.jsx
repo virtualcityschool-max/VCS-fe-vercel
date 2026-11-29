@@ -10,8 +10,8 @@ import { toastManager } from "../../utils/toastManager";
 import { extractApiErrorMessage } from "../../utils/apiErrorHandler";
 import ConfirmDialog from "../common/ConfirmDialog";
 import SessionCountdown from "../common/SessionCountdown";
-import { canStudentJoin } from "../../utils/helper/StartSession";
-import { openMeet } from "../../utils/openMeet";
+import { canStudentJoin, STUDENT_EARLY_JOIN_MIN } from "../../utils/helper/StartSession";
+import { openMeet, classroomHref } from "../../utils/openMeet";
 
 const NextSessionCard = () => {
   const dispatch = useDispatch();
@@ -46,7 +46,7 @@ const NextSessionCard = () => {
       if (meetingLink && meetingLink.startsWith("http")) {
         try {
           new URL(meetingLink);
-          if (meetWin) meetWin.location.href = meetingLink;
+          if (meetWin) meetWin.location.href = classroomHref(meetingLink);
           else openMeet(meetingLink);
         } catch (_urlError) {
           meetWin?.close();
@@ -62,7 +62,7 @@ const NextSessionCard = () => {
       if (
         msg === "You cannot join before the scheduled time." ||
         msg === "You can join up to 30 minutes before the scheduled time." ||
-        msg.includes("up to 20 minutes before")
+        msg.includes("minutes before")
       ) {
         setTooEarlyOpen(true);
       } else {
@@ -167,7 +167,7 @@ const NextSessionCard = () => {
         open={tooEarlyOpen}
         variant="primary"
         title="Too Early to Join"
-        message="You can join up to 20 minutes before the scheduled time."
+        message={`You can join up to ${STUDENT_EARLY_JOIN_MIN} minutes before the scheduled time.`}
         confirmLabel="Got it"
         cancelLabel={null}
         onConfirm={() => setTooEarlyOpen(false)}

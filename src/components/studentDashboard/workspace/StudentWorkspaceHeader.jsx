@@ -15,7 +15,7 @@ import { TuitionPill } from "./Tuition";
 import { getDisplayName } from "../../../utils/userDisplay";
 import { getStorageUrl } from "../../../utils/storageUrl";
 import { getTimezoneAbbr, formatTime } from "../../../utils/validation";
-import { canStudentJoin, getSessionPhase, isSessionOver } from "../../../utils/helper/StartSession";
+import { canStudentJoin, getSessionPhase, isSessionOver, STUDENT_EARLY_JOIN_MIN } from "../../../utils/helper/StartSession";
 import { sizedImage } from "../../../utils/imageCdn";
 
 const StudentWorkspaceHeader = ({ onResolveOverdue, onJoinNextClass: _onJoinNextClass, onOpenTimezone }) => {
@@ -100,7 +100,7 @@ const StudentWorkspaceHeader = ({ onResolveOverdue, onJoinNextClass: _onJoinNext
   const isJoinWindowOpen = Boolean(activeNextSession) && canStudentJoin(activeNextSession);
   const isNextLive = Boolean(activeNextSession) && getSessionPhase(activeNextSession) === "live";
   const unlockDate = activeNextSession?.scheduled_at
-    ? new Date(new Date(activeNextSession.scheduled_at).getTime() - 15 * 60000)
+    ? new Date(new Date(activeNextSession.scheduled_at).getTime() - STUDENT_EARLY_JOIN_MIN * 60000)
     : null;
   const unlockTime = unlockDate ? formatTime(unlockDate.toISOString(), timezone) : "30m prior";
 
@@ -268,14 +268,14 @@ const StudentWorkspaceHeader = ({ onResolveOverdue, onJoinNextClass: _onJoinNext
                   <span>{isNextLive ? "Join Google Meet (Live now)" : `Join Google Meet (Starts in ${minsRemaining}m)`}</span>
                 </a>
                 <p className="text-xs text-emerald-400 text-center font-medium">
-                  Classroom open! (Join window opens 20 mins before start)
+                  Classroom open! (Join window opens {STUDENT_EARLY_JOIN_MIN} mins before start)
                 </p>
               </div>
             ) : (
               <div className="mt-3 p-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-400 flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <i className="fas fa-lock text-indigo-400 text-xs" />
-                  <span>Google Meet opens 20 min before class</span>
+                  <span>Class opens {STUDENT_EARLY_JOIN_MIN} min before start</span>
                 </div>
                 <span className="font-mono text-indigo-300 text-xs font-bold">
                   Opens {unlockTime}

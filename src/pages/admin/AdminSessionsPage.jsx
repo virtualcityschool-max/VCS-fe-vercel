@@ -22,6 +22,7 @@ import SessionsTab from "../../components/admin/SessionsTab";
 import { showApiError } from "../../utils/apiErrorHandler";
 import { useDateFormatters } from "../../hooks";
 import { useApp } from "../../admin-v2/context/AppContext";
+import { classroomHref } from "../../utils/openMeet";
 const AdminSessionsPage = () => {
   // Deleting classes is Super Admin only (the server checks too).
   const { can } = useApp();
@@ -560,7 +561,7 @@ const AdminSessionsPage = () => {
               <i className="fab fa-whatsapp text-sm"></i> Share on WhatsApp
             </a>
             <a
-              href={newlyCreatedSession.meeting_link}
+              href={classroomHref(newlyCreatedSession.meeting_link)}
               target="_blank"
               rel="noreferrer"
               className="py-2.5 px-4 rounded-xl bg-[#1A2346] hover:bg-[#232D52] text-slate-200 hover:text-white text-xs font-bold flex items-center justify-center gap-2 border border-[#232D52] transition"

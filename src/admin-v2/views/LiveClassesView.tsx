@@ -6,8 +6,8 @@ import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, Copy, In
 import { AdminPlanClassModal } from '../components/common/AdminPlanClassModal';
 import { SessionChangeButtons, canChangeSession } from '../components/common/SessionChangeButtons';
 import { MissedClassesReview } from '../components/MissedClassesReview';
-// @ts-ignore
 import { classroomHref } from '../../utils/openMeet';
+// @ts-ignore
 import DigitalSessionClock from '../../components/common/DigitalSessionClock';
 
 type Phase = 'live' | 'late' | 'missed' | 'soon' | 'later' | 'ended' | 'cancelled';
@@ -255,7 +255,8 @@ export const LiveClassesView: React.FC = () => {
               </a>
             </div>
           )}
-          {!ended && canResolve && (
+          {/* Not while the class is running: that would split it between two rooms. */}
+          {!ended && canResolve && x.phase !== 'live' && x.phase !== 'late' && x.r?.status !== 'live' && (
             <button
               type="button"
               onClick={() => setVideoProvider(x.id, x.jaas ? 'meet' : 'jaas')}

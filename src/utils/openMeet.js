@@ -8,7 +8,11 @@
 export function classroomHref(link) {
   try {
     const url = new URL(link, window.location.origin);
-    if (/^\/classroom\/\d+\/?$/.test(url.pathname) && url.origin !== window.location.origin) {
+    const vcsHost =
+      /(^|\.)virtualcityschool\.com$/.test(url.hostname) ||
+      url.hostname === "localhost" ||
+      url.hostname === "127.0.0.1";
+    if (vcsHost && /^\/classroom\/\d+\/?$/.test(url.pathname) && url.origin !== window.location.origin) {
       return `${window.location.origin}${url.pathname}`;
     }
   } catch { /* not a URL */ }

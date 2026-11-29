@@ -45,6 +45,7 @@ import {
   type ActionCenterDismissState,
 } from '../utils/actionCenterDismiss';
 import { MissedClassesReview } from '../components/MissedClassesReview';
+import { classroomHref } from "../../utils/openMeet";
 
 export const DashboardView: React.FC = () => {
   const {
@@ -868,7 +869,7 @@ export const DashboardView: React.FC = () => {
 
                   {sess.meetingLink && sess.status === 'live' ? (
                     <a
-                      href={sess.meetingLink}
+                      href={classroomHref(sess.meetingLink)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
@@ -878,7 +879,7 @@ export const DashboardView: React.FC = () => {
                     </a>
                   ) : sess.meetingLink ? (
                     <a
-                      href={sess.meetingLink}
+                      href={classroomHref(sess.meetingLink)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-800 text-slate-300 hover:text-white transition-colors"

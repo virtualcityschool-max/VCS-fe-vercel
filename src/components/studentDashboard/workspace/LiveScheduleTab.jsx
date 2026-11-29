@@ -11,7 +11,7 @@ import TimezoneTag from "../../ui/TimezoneTag";
 import { toastManager } from "../../../utils/toastManager";
 import DigitalSessionClock from "../../common/DigitalSessionClock";
 import IssueInJoiningClassBanner from "../../common/IssueInJoiningClassBanner";
-import { getSessionPhase, isSessionOver } from "../../../utils/helper/StartSession";
+import { getSessionPhase, isSessionOver, STUDENT_EARLY_JOIN_MIN } from "../../../utils/helper/StartSession";
 import { openMeet } from "../../../utils/openMeet";
 
 const LiveScheduleTab = ({ onOpenWeeklyPlanner }) => {
@@ -170,7 +170,7 @@ const LiveScheduleTab = ({ onOpenWeeklyPlanner }) => {
               </span>
             </div>
             <p className="text-xs text-slate-300 mt-0.5">
-              Live classes are initiated by VCS Administration and Faculty. Students can enter the Google Meet room starting <strong>20 minutes before each class</strong>.
+              Live classes are initiated by VCS Administration and Faculty. Students can enter the class starting <strong>{STUDENT_EARLY_JOIN_MIN} minutes before each class</strong>.
             </p>
           </div>
         </div>
@@ -255,7 +255,7 @@ const LiveScheduleTab = ({ onOpenWeeklyPlanner }) => {
                       {joiningId === (nextClass.id || nextClass.session_id)
                         ? "Entering Class..."
                         : nextPhase === "upcoming"
-                        ? `Join opens at ${formatTime(new Date(new Date(nextClass.scheduled_at).getTime() - 15 * 60000).toISOString(), timezone)}`
+                        ? `Join opens at ${formatTime(new Date(new Date(nextClass.scheduled_at).getTime() - STUDENT_EARLY_JOIN_MIN * 60000).toISOString(), timezone)}`
                         : nextPhase === "live"
                         ? "Join Google Meet (Live Now)"
                         : minsToNext !== null && minsToNext > 0
@@ -289,7 +289,7 @@ const LiveScheduleTab = ({ onOpenWeeklyPlanner }) => {
                   No Live Classes Scheduled Right Now
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Live classes initiated by administration or faculty will appear here. Links unlock 20 minutes before start.
+                  Live classes initiated by administration or faculty will appear here. Links unlock {STUDENT_EARLY_JOIN_MIN} minutes before start.
                 </p>
               </div>
             </div>
@@ -415,7 +415,7 @@ const LiveScheduleTab = ({ onOpenWeeklyPlanner }) => {
                         {joiningId === sId
                           ? "Entering Class..."
                           : phase === "upcoming"
-                          ? `Join opens at ${formatTime(new Date(new Date(session.scheduled_at).getTime() - 15 * 60000).toISOString(), timezone)}`
+                          ? `Join opens at ${formatTime(new Date(new Date(session.scheduled_at).getTime() - STUDENT_EARLY_JOIN_MIN * 60000).toISOString(), timezone)}`
                           : phase === "live"
                           ? "Join Class (Live Now)"
                           : "Join Class (Google Meet)"}

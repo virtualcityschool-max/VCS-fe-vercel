@@ -36,7 +36,7 @@ import {
   AdvancedQuizBuilderModal,
 } from "../../components/teacher/modern/AssignmentQuizModals";
 import { ReviewQuizModal } from "../../components/teacher/modern/ReviewQuizModal";
-import { openMeet } from "../../utils/openMeet";
+import { openMeet, classroomHref } from "../../utils/openMeet";
 
 // Top-level Unified Timezone Mapping (Finding R2-9)
 const TZ_IANA_MAP = { AST: "Asia/Riyadh", PKT: "Asia/Karachi", BST: "Europe/London" };
@@ -450,7 +450,7 @@ const TeacherPortal = () => {
         const result = await adminTeacherSessionService.joinSession(sessionId);
         const meetingLink = result?.meeting_link || raw?.meeting_link || session?.meetLink;
         if (meetingLink && meetingLink.startsWith("http")) {
-          if (meetWin) meetWin.location.href = meetingLink;
+          if (meetWin) meetWin.location.href = classroomHref(meetingLink);
           else openMeet(meetingLink);
           await dispatch(fetchTeacherDashboard()).unwrap();
           return true;
@@ -486,7 +486,7 @@ const TeacherPortal = () => {
       if (meetingLink && meetingLink.startsWith("http")) {
         try {
           new URL(meetingLink);
-          if (meetWin) meetWin.location.href = meetingLink;
+          if (meetWin) meetWin.location.href = classroomHref(meetingLink);
           else openMeet(meetingLink);
           await dispatch(fetchTeacherDashboard()).unwrap();
           return true;
@@ -503,7 +503,7 @@ const TeacherPortal = () => {
     } catch (err) {
       // Never keep a teacher out of a class that is already running
       if (alreadyLive && fallbackLink && fallbackLink.startsWith("http")) {
-        if (meetWin) meetWin.location.href = fallbackLink;
+        if (meetWin) meetWin.location.href = classroomHref(fallbackLink);
         else openMeet(fallbackLink);
         showApiError(err);
         return true;

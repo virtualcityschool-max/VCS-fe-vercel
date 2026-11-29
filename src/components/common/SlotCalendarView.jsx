@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useDateFormatters } from "../../hooks/useDateFormatters";
 import TimezoneTag from "../ui/TimezoneTag";
+import { classroomHref } from "../../utils/openMeet";
 
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_NAMES = [
@@ -41,7 +42,7 @@ const isSlotJoinable = (slot) => {
 
 const openMeetLink = (link) => {
   if (!link || !link.startsWith("http")) return;
-  try { new URL(link); window.open(link, "_blank", "noopener,noreferrer"); } catch { /* not a valid link: do nothing */ }
+  try { new URL(link); window.open(classroomHref(link), "_blank", "noopener,noreferrer"); } catch { /* not a valid link: do nothing */ }
 };
 
 // Popup shown when clicking a booked slot on the calendar

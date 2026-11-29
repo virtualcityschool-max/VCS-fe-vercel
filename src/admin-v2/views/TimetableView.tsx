@@ -17,6 +17,7 @@ import {
 import { DEPARTMENT_CONFIG } from '../data/departments';
 import { AdminPlanClassModal } from '../components/common/AdminPlanClassModal';
 import { SessionChangeButtons, canChangeSession } from '../components/common/SessionChangeButtons';
+import { classroomHref } from "../../utils/openMeet";
 
 export const TimetableView: React.FC = () => {
   const {
@@ -271,7 +272,7 @@ export const TimetableView: React.FC = () => {
                             <span className="truncate">{teacher ? teacher.name : 'No tutor'}</span>
                             {s.meetingLink && (
                               <a
-                                href={s.meetingLink}
+                                href={classroomHref(s.meetingLink)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-indigo-400 hover:text-indigo-300"

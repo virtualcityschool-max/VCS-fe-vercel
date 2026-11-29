@@ -13,6 +13,7 @@ import { getDisplayName } from "../../../utils/userDisplay";
 import { toastManager } from "../../../utils/toastManager";
 import { showApiError } from "../../../utils/apiErrorHandler";
 import ConfirmDialog from "../../common/ConfirmDialog";
+import { classroomHref } from "../../../utils/openMeet";
 
 const ROLE_LABEL = { student: "Student", teacher: "Teacher", parent: "Parent", admin: "Admin" };
 const CARD = "bg-[#121831] border border-[#1E294B] rounded-2xl";
@@ -433,7 +434,7 @@ const AdminDashboard = ({ analytics, analyticsError, teacherMeetings, recentActi
             <div className="flex items-center gap-2.5">
               <StatusPillLite tone="live">Live</StatusPillLite>
               {s.meeting_link && (
-                <a href={s.meeting_link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-3 h-8 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">
+                <a href={classroomHref(s.meeting_link)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 px-3 h-8 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">
                   <i className="fas fa-video" aria-hidden="true" /> Open Meet
                 </a>
               )}

@@ -85,7 +85,9 @@ export const AdminPlanClassModal: React.FC<{
     setSelectedCourseId(reschedule.course ? String(reschedule.course) : '');
     setSelectedTeacherId(reschedule.teacher ? String(reschedule.teacher) : '');
     setTitle(reschedule.title || '');
-    setClassMinutes(Number(reschedule.class_minutes) || 60);
+    // Older classes have no planned length: use how long they really ran.
+    const len = Number(reschedule.class_minutes) || Number(reschedule.duration_mins) || 60;
+    setClassMinutes(Math.min(90, Math.max(15, len)));
     setScheduledDate(date);
     setScheduledTime(time);
     setClassCount('1');
@@ -328,6 +330,7 @@ export const AdminPlanClassModal: React.FC<{
     setSelectedCourseId('');
     setSelectedTeacherId('');
     setTitle('');
+    setClassMinutes(60);
     setCopiedLink(false);
     onClose();
   };

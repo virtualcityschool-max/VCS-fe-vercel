@@ -16,7 +16,14 @@ function loadJitsiScript(appId) {
     const existing = document.getElementById(SCRIPT_ID);
     const script = existing || document.createElement("script");
     script.addEventListener("load", () => resolve(), { once: true });
-    script.addEventListener("error", () => reject(new Error("script")), { once: true });
+    script.addEventListener(
+      "error",
+      () => {
+        script.remove(); // so the next try loads it again instead of waiting forever
+        reject(new Error("script"));
+      },
+      { once: true },
+    );
     if (!existing) {
       script.id = SCRIPT_ID;
       script.async = true;
@@ -123,9 +130,10 @@ export default function ClassroomPage() {
 
   // Every 15 s: class status and whether the teacher has come in.
   useEffect(() => {
-    if (!info) return undefined;
+    if (!info || left) return undefined; // nothing to watch after leaving
     let stop = false;
     let hideBanner;
+    let t;
     const poll = async () => {
       try {
         const { data } = await axiosInstance.get(`/classroom/sessions/${id}/classroom/status/`);
@@ -138,12 +146,16 @@ export default function ClassroomPage() {
         }
         teacherWasIn.current = !!data.teacher_joined;
         setLive(data);
+        if (["ended", "cancelled", "missed"].includes(data.status)) {
+          stop = true;
+          clearInterval(t);
+        }
       } catch { /* keep the last known state */ }
     };
     poll();
-    const t = setInterval(poll, 15000);
+    t = setInterval(poll, 15000);
     return () => { stop = true; clearInterval(t); clearTimeout(hideBanner); };
-  }, [id, info]);
+  }, [id, info, left]);
 
   useEffect(() => {
     let cancelled = false;
