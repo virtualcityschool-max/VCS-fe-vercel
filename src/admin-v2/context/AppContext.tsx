@@ -6,6 +6,7 @@
 // the API has no value for a field, the field is left empty and the view shows
 // "—" rather than an invented number.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { classEnd, liveUntil } from '../../utils/classEnd';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import type {
@@ -488,9 +489,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     () =>
       raw.sessions.filter((x: any) => {
         if (x.status !== 'live') return false;
-        const start = new Date(x.scheduled_at);
-        const end = new Date(start.getTime() + (x.class_minutes || x.duration_mins || 60) * 60000);
-        return Date.now() <= end.getTime();
+        return Date.now() <= liveUntil(x).getTime();
       }).length,
     [raw.sessions]
   );
@@ -515,9 +514,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const sessions: TimetableSession[] = useMemo(() => raw.sessions.map((s: any) => {
     const start = new Date(s.scheduled_at);
-    const end = new Date(start.getTime() + (s.class_minutes || s.duration_mins || 60) * 60000);
+    const end = classEnd(s);
     const c: any = courseById.get(sid(s.course));
-    const isPastEnd = Date.now() > end.getTime();
+    // A live class may run over its planned length (students can join for 90 minutes).
+    const isPastEnd = Date.now() > (s.status === 'live' ? liveUntil(s) : end).getTime();
     // A class opens by itself at its time, so "live" does not mean it is being
     // taught: 20 minutes in with no teacher, it is flagged as missed.
     const teacherNotJoined = s.status === 'live' && s.session_type !== 'admin_teacher'

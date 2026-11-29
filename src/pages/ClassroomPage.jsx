@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { axiosInstance } from "../utils";
+import { classEnd, classMinutes } from "../utils/classEnd";
 
 const SCRIPT_ID = "jaas-external-api";
 
@@ -40,7 +41,7 @@ const timeText = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-d
 function classTimes(s) {
   if (!s?.scheduled_at) return "";
   const start = new Date(s.scheduled_at);
-  const end = s.ended_at ? new Date(s.ended_at) : new Date(start.getTime() + (s.class_minutes || 60) * 60000);
+  const end = classEnd(s);
   const zone =
     new Intl.DateTimeFormat([], { timeZoneName: "short" })
       .formatToParts(start)
@@ -62,7 +63,7 @@ function clock(ms) {
 function ClassClock({ live, now }) {
   if (!live?.scheduled_at) return null;
   const start = new Date(live.scheduled_at).getTime();
-  const plannedMs = (live.class_minutes || 60) * 60000;
+  const plannedMs = classMinutes(live) * 60000;
   if (live.status === "ended" || live.status === "cancelled" || live.status === "missed") {
     return (
       <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-300">

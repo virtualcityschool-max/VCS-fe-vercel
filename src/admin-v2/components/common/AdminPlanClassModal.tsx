@@ -22,6 +22,9 @@ import { inputCls, Field } from './FormControls';
 import { adminSessionService } from '../../../services/adminSessionService';
 import { toastManager } from '../../../utils/toastManager';
 import { axiosInstance } from '../../../utils';
+import { classMinutes as plannedMinutes } from '../../../utils/classEnd';
+
+const CLASS_LENGTHS = [30, 45, 60, 75, 90];
 
 export const AdminPlanClassModal: React.FC<{
   isOpen: boolean;
@@ -86,8 +89,10 @@ export const AdminPlanClassModal: React.FC<{
     setSelectedTeacherId(reschedule.teacher ? String(reschedule.teacher) : '');
     setTitle(reschedule.title || '');
     // Older classes have no planned length: use how long they really ran.
-    const len = Number(reschedule.class_minutes) || Number(reschedule.duration_mins) || 60;
-    setClassMinutes(Math.min(90, Math.max(15, len)));
+    // Round to the nearest length the dropdown offers, so what the admin
+    // sees is what gets saved.
+    const len = plannedMinutes(reschedule);
+    setClassMinutes(CLASS_LENGTHS.reduce((a, b) => (Math.abs(b - len) < Math.abs(a - len) ? b : a)));
     setScheduledDate(date);
     setScheduledTime(time);
     setClassCount('1');
@@ -550,7 +555,7 @@ export const AdminPlanClassModal: React.FC<{
                   onChange={(e) => setClassMinutes(Number(e.target.value))}
                   className={inputCls}
                 >
-                  {[30, 45, 60, 75, 90].map((m) => (
+                  {CLASS_LENGTHS.map((m) => (
                     <option key={m} value={m}>
                       {m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : m === 90 ? '1 hour 30 minutes' : '1 hour 15 minutes'}
                     </option>

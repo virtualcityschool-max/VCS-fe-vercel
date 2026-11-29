@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { getSessionPhase } from "../../utils/helper/StartSession";
+import { getSessionPhase, STUDENT_EARLY_JOIN_MIN } from "../../utils/helper/StartSession";
 
 /**
  * DigitalSessionClock
@@ -31,7 +31,7 @@ export const DigitalSessionClock = ({
 
   const targetMs = new Date(scheduledAt).getTime();
   const diffMs = targetMs - now;
-  const unlockDiffMs = diffMs - 20 * 60 * 1000;
+  const unlockDiffMs = diffMs - STUDENT_EARLY_JOIN_MIN * 60 * 1000;
   const phase = getSessionPhase({ scheduled_at: scheduledAt, status }, now);
   const isLive = phase === "live";
   const isUnlockOpen = phase === "open";
@@ -222,7 +222,7 @@ export const DigitalSessionClock = ({
         <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
           <span className="flex items-center gap-1.5">
             <i className="fas fa-lock text-indigo-400 text-xs" />
-            Room unlocks 20m prior
+            Students can join {STUDENT_EARLY_JOIN_MIN}m before
           </span>
           <span className="font-mono text-indigo-300 font-bold">
             {unlockDiffMs > 0

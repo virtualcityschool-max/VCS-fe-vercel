@@ -17,6 +17,7 @@ import { getStorageUrl } from "../../../utils/storageUrl";
 import { getTimezoneAbbr, formatTime } from "../../../utils/validation";
 import { canStudentJoin, getSessionPhase, isSessionOver, STUDENT_EARLY_JOIN_MIN } from "../../../utils/helper/StartSession";
 import { sizedImage } from "../../../utils/imageCdn";
+import { classroomHref } from "../../../utils/openMeet";
 
 const StudentWorkspaceHeader = ({ onResolveOverdue, onJoinNextClass: _onJoinNextClass, onOpenTimezone }) => {
   const dispatch = useDispatch();
@@ -250,11 +251,11 @@ const StudentWorkspaceHeader = ({ onResolveOverdue, onJoinNextClass: _onJoinNext
               </div>
             </div>
 
-            {/* 30-Minute Join Window Logic */}
+            {/* Join window (opens STUDENT_EARLY_JOIN_MIN before the start) */}
             {isJoinWindowOpen ? (
               <div className="mt-3 space-y-1">
                 <a
-                  href={activeNextSession.meeting_link || "https://meet.google.com"}
+                  href={classroomHref(activeNextSession.meeting_link || "https://meet.google.com")}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => {
@@ -304,7 +305,7 @@ const StudentWorkspaceHeader = ({ onResolveOverdue, onJoinNextClass: _onJoinNext
 
             <div className="p-2 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-400 flex items-center gap-2">
               <i className="fas fa-info-circle text-indigo-400 text-xs shrink-0" />
-              <span>Google Meet links unlock 30 min before scheduled start time</span>
+              <span>Class links unlock {STUDENT_EARLY_JOIN_MIN} min before the start time</span>
             </div>
           </div>
         )}

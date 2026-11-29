@@ -1,5 +1,5 @@
 import React, { Suspense } from "react";
-import { Routes, Route, Navigate, Outlet } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet, Link } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { setAuthModal } from "../store/slices/uiSlice";
 import { LoadingSpinner } from "../components/ui";
@@ -202,6 +202,14 @@ const ClassroomGate = () => {
           >
             Log in
           </button>
+        )}
+        {isLoggedIn && (
+          <Link
+            to="/parent"
+            className="mt-6 inline-flex h-11 items-center px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-base font-semibold"
+          >
+            Go to parent dashboard
+          </Link>
         )}
       </div>
     </div>

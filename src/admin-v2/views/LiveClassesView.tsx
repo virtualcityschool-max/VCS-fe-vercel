@@ -7,6 +7,8 @@ import { AdminPlanClassModal } from '../components/common/AdminPlanClassModal';
 import { SessionChangeButtons, canChangeSession } from '../components/common/SessionChangeButtons';
 import { MissedClassesReview } from '../components/MissedClassesReview';
 import { classroomHref } from '../../utils/openMeet';
+import { classEnd, liveUntil } from '../../utils/classEnd';
+import { STUDENT_EARLY_JOIN_MIN } from '../../utils/helper/StartSession';
 // @ts-ignore
 import DigitalSessionClock from '../../components/common/DigitalSessionClock';
 
@@ -84,11 +86,13 @@ export const LiveClassesView: React.FC = () => {
         const r = s._raw || {};
         const start = new Date(r.scheduled_at);
         // A class ended by hand ends when it was ended, not at its planned time.
-        const end = r.ended_at ? new Date(r.ended_at) : new Date(start.getTime() + (r.class_minutes || r.duration_mins || 60) * 60000);
+        const end = classEnd(r);
         const t = now;
         const att = attendanceBySession.get(String(r.id)) || [];
         const teacherJoined = att.some((a: any) => a.participant_role === 'teacher' && a.joined_at);
-        const isPastEnd = t > end.getTime();
+        // A class still live may run over its planned length: it stays live
+        // as long as students can join (90 minutes from the start).
+        const isPastEnd = t > (r.status === 'live' ? liveUntil(r) : end).getTime();
         // A class is missed if marked missed in DB, teacher never joined, or scheduled time passed without starting.
         // It stays flagged as missed until an admin resolves it (held / cancelled / rescheduled / dismissed).
         const isMissed =
@@ -120,6 +124,9 @@ export const LiveClassesView: React.FC = () => {
           // they leave. So show WHEN they joined, never "in the class now".
           teacherJoinedAt: (att.find((a: any) => a.participant_role === 'teacher' && a.joined_at) || {}).joined_at || null,
           teacherJoined,
+          // Room can't change once students may join (15 min before) or anyone has joined.
+          switchLocked: r.status === 'live' || att.some((a: any) => a.joined_at)
+            || t >= start.getTime() - STUDENT_EARLY_JOIN_MIN * 60000,
           studentsNow: studentsAtt.filter(inNow).length,
           present: studentsAtt.filter((a: any) => a.status === 'present').length,
           late: studentsAtt.filter((a: any) => a.status === 'late').length,
@@ -255,8 +262,8 @@ export const LiveClassesView: React.FC = () => {
               </a>
             </div>
           )}
-          {/* Not while the class is running: that would split it between two rooms. */}
-          {!ended && canResolve && x.phase !== 'live' && x.phase !== 'late' && x.r?.status !== 'live' && (
+          {/* Not once students can join or the class is running: that would split it between two rooms. */}
+          {!ended && canResolve && !x.switchLocked && x.phase !== 'live' && x.phase !== 'late' && (
             <button
               type="button"
               onClick={() => setVideoProvider(x.id, x.jaas ? 'meet' : 'jaas')}

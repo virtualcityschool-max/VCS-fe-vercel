@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toastManager } from "../../utils/toastManager";
 import { waLink } from "../../utils/whatsapp";
+import { STUDENT_EARLY_JOIN_MIN } from "../../utils/helper/StartSession";
 
 export const SessionTroubleshootModal = ({
   isOpen,
@@ -108,23 +109,23 @@ export const SessionTroubleshootModal = ({
             </div>
           </div>
 
-          {/* 2. 20-Minute Early Join Restriction Policy */}
+          {/* 2. Early join rule */}
           <div className="p-4 rounded-xl bg-[#080B18] border border-indigo-500/40 space-y-2.5 shadow-lg">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-indigo-300 font-bold text-sm">
                 <Clock className="w-4 h-4 shrink-0 text-indigo-400" />
-                <span>2. 20-Minute Early Join Restriction Policy</span>
+                <span>2. {STUDENT_EARLY_JOIN_MIN}-Minute Early Join Rule</span>
               </div>
               <span className="text-xs font-mono bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-500/30">
                 Safety Rule
               </span>
             </div>
             <p className="text-slate-300 text-[12px]">
-              To maintain classroom order, live sessions strictly unlock <b>20 minutes before the scheduled start time</b>.
+              To keep classes orderly, students can join from <b>{STUDENT_EARLY_JOIN_MIN} minutes before the start time</b>. Teachers can open their class up to 60 minutes before.
             </p>
             <ul className="list-disc pl-5 text-slate-300 space-y-1 text-xs">
-              <li><b>Before the 20-minute mark:</b> The Join button is locked with a digital countdown clock. Clicking early displays <i>"You can join up to 20 minutes before the scheduled class time"</i>.</li>
-              <li><b>At the 20-minute mark:</b> The session status badge turns <span className="text-emerald-400 font-bold">green</span> and the Join button unlocks automatically.</li>
+              <li><b>Before the {STUDENT_EARLY_JOIN_MIN}-minute mark:</b> The Join button is locked and a countdown clock shows when it opens.</li>
+              <li><b>At the {STUDENT_EARLY_JOIN_MIN}-minute mark:</b> The session status badge turns <span className="text-emerald-400 font-bold">green</span> and the Join button unlocks automatically.</li>
               <li><b>Session Expiry:</b> Sessions remain joinable for up to <b>90 minutes</b> maximum from scheduled start.</li>
             </ul>
           </div>
