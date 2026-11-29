@@ -136,7 +136,8 @@ export default function ClassroomPage() {
     let t;
     const poll = async () => {
       try {
-        const { data } = await axiosInstance.get(`/classroom/sessions/${id}/classroom/status/`);
+        // The exact class this page opened (a saved weekly link opens this week's class).
+        const { data } = await axiosInstance.get(`/classroom/sessions/${info.session?.id || id}/classroom/status/`);
         if (stop) return;
         if (data.server_time) setSkew(new Date(data.server_time).getTime() - Date.now());
         if (teacherWasIn.current === false && data.teacher_joined) {
@@ -168,8 +169,16 @@ export default function ClassroomPage() {
       } catch (e) {
         if (cancelled) return;
         const body = e?.response?.data || {};
+        // A class that runs on Google Meet (e.g. switched back): go straight there.
+        if (e?.response?.status === 409 && body.meeting_link && !String(body.meeting_link).includes("/classroom/")) {
+          window.location.replace(body.meeting_link);
+          return;
+        }
+        const next = body.next_class?.scheduled_at
+          ? ` Next class: ${new Date(body.next_class.scheduled_at).toLocaleString([], { weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.`
+          : "";
         setError({
-          text: body.error || "We couldn't open this class. Please try again in a minute.",
+          text: (body.error || "We couldn't open this class. Please try again in a minute.") + next,
           meetLink: body.meeting_link && !String(body.meeting_link).includes("/classroom/") ? body.meeting_link : null,
         });
         return;
