@@ -1082,18 +1082,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Google Meet or the in-portal VCS classroom (JaaS). A weekly class switches
   // with its upcoming classes; past classes are never changed.
-  const setVideoProvider = async (id: string, provider: 'meet' | 'jaas') => {
+  const setVideoProvider = async (id: string, provider: 'meet' | 'jaas', opts: { emergency?: boolean } = {}) => {
     const s0: any = raw.sessions.find((x: any) => sid(x.id) === sid(id));
     const weekly = !!(s0?.is_recurring || s0?.is_child);
     const where = provider === 'jaas' ? 'the VCS classroom (inside the website)' : 'Google Meet';
-    const ok = await confirmAction({
+    const ok = await confirmAction(opts.emergency ? {
+      title: 'Move this running class to Google Meet?',
+      message: `Use this only if the VCS classroom is not working. Everyone in ${s0?.title || 'the class'} is sent to Google Meet within about 15 seconds. Only this class moves; later classes stay in the VCS classroom.`,
+      confirmLabel: 'Move to Google Meet now',
+    } : {
       title: provider === 'jaas' ? 'Use the VCS classroom?' : 'Go back to Google Meet?',
       message: `${s0?.title || 'This class'}${weekly ? ' and its upcoming weekly classes' : ''} will open in ${where}. The Join buttons for the teacher and students update by themselves.`,
       confirmLabel: provider === 'jaas' ? 'Use VCS classroom' : 'Use Google Meet',
     });
     if (!ok) return false;
     return await run(
-      () => axiosInstance.post(`/classroom/sessions/${id}/video-provider/`, { provider, scope: weekly ? 'series' : 'this' }),
+      () => axiosInstance.post(`/classroom/sessions/${id}/video-provider/`, { provider, scope: weekly && !opts.emergency ? 'series' : 'this' }),
       provider === 'jaas' ? 'Class moved to the VCS classroom' : 'Class moved back to Google Meet',
       ['sessions', 'audit']
     );

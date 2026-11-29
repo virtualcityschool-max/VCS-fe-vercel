@@ -273,6 +273,18 @@ export const LiveClassesView: React.FC = () => {
               <Radio className="w-3 h-3" /> {x.jaas ? 'VCS classroom' : 'Meet'}
             </button>
           )}
+          {/* Emergency: a running VCS-classroom class can go back to Google Meet;
+              everyone in the classroom is sent there by the class page. */}
+          {!ended && canResolve && x.jaas && x.switchLocked && (
+            <button
+              type="button"
+              onClick={() => setVideoProvider(x.id, 'meet', { emergency: true })}
+              title="If the VCS classroom is not working, move this running class to Google Meet. Everyone in it is sent there."
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition whitespace-nowrap cursor-pointer bg-amber-500/15 text-amber-200 border-amber-400/40 hover:bg-amber-500/25"
+            >
+              <AlertTriangle className="w-3 h-3" /> Move to Meet
+            </button>
+          )}
           {!ended && x.link && (
             <a
               href={classroomHref(x.link)}

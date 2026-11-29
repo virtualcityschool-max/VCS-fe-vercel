@@ -148,6 +148,18 @@ export default function ClassroomPage() {
         }
         teacherWasIn.current = !!data.teacher_joined;
         setLive(data);
+        // The admin moved the class back to Google Meet (e.g. an emergency):
+        // leave this room and open the class link again. The server then
+        // records the join and sends everyone to the Meet.
+        if (data.video_provider === "meet" && data.meeting_link) {
+          stop = true;
+          clearInterval(t);
+          apiRef.current?.dispose();
+          apiRef.current = null;
+          setError({ moved: true, text: "Your class has moved to Google Meet. Taking you there now…", meetLink: data.meeting_link });
+          setTimeout(() => window.location.reload(), 3000);
+          return;
+        }
         if (["ended", "cancelled", "missed"].includes(data.status)) {
           stop = true;
           clearInterval(t);
@@ -239,7 +251,7 @@ export default function ClassroomPage() {
           >
             <i className={`fas ${left ? "fa-check" : "fa-video"} text-2xl`} aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-semibold text-white">{left ? "You left the class" : "Can't open the class"}</h1>
+          <h1 className="text-2xl font-semibold text-white">{left ? "You left the class" : error?.moved ? "Class moved to Google Meet" : "Can't open the class"}</h1>
           <p className="mt-3 text-base text-slate-200">
             {left ? "Your attendance has been recorded. You can rejoin while the class is running." : error.text}
           </p>

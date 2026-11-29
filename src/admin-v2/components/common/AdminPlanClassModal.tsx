@@ -294,6 +294,9 @@ export const AdminPlanClassModal: React.FC<{
       // The backend cancels the upcoming class once the new one is booked.
       if (isUpcoming) {
         payload.replaces = reschedule.id;
+      } else if (reschedule?.id) {
+        // A make-up for a missed class runs where that class ran (Meet or VCS classroom).
+        payload.makeup_of = reschedule.id;
       }
 
       // Backend auto-creates the Google Meet link through Google Calendar
@@ -303,7 +306,8 @@ export const AdminPlanClassModal: React.FC<{
         // The new class is booked; now take the missed one off the list.
         try {
           await axiosInstance.post(`/classroom/sessions/${reschedule.id}/resolve/`, {
-            resolution: 'rescheduled', note: `Moved to ${scheduledDate} ${scheduledTime} AST`,
+            // "(class N)" lets a saved class link find the make-up class.
+            resolution: 'rescheduled', note: `Moved to ${scheduledDate} ${scheduledTime} AST${result?.id ? ` (class ${result.id})` : ''}`,
           });
         } catch {
           toastManager.error('New class booked, but the old one is still on the missed list. Press Cancel on it.');
