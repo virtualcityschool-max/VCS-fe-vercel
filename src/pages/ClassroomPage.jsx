@@ -149,10 +149,8 @@ export default function ClassroomPage() {
     let cancelled = false;
     (async () => {
       let data;
-      // A teacher opening the class link starts the class, as the Start button does.
-      if (role === "teacher") {
-        try { await axiosInstance.patch(`/classroom/sessions/${id}/start/`); } catch { /* shown below if it matters */ }
-      }
+      // A teacher opening the class link starts the class on the server
+      // (same as the Start button), so nothing extra is needed here.
       try {
         ({ data } = await axiosInstance.get(`/classroom/sessions/${id}/classroom/`));
       } catch (e) {
@@ -204,7 +202,7 @@ export default function ClassroomPage() {
       apiRef.current?.dispose();
       apiRef.current = null;
     };
-  }, [id, role]);
+  }, [id]);
 
   const s = info?.session;
 
