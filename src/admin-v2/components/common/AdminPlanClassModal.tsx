@@ -22,6 +22,9 @@ import { inputCls, Field } from './FormControls';
 import { adminSessionService } from '../../../services/adminSessionService';
 import { toastManager } from '../../../utils/toastManager';
 import { axiosInstance } from '../../../utils';
+import { classMinutes as plannedMinutes } from '../../../utils/classEnd';
+
+const CLASS_LENGTHS = [30, 45, 60, 75, 90];
 
 export const AdminPlanClassModal: React.FC<{
   isOpen: boolean;
@@ -49,6 +52,7 @@ export const AdminPlanClassModal: React.FC<{
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
   const [title, setTitle] = useState<string>('');
+  const [classMinutes, setClassMinutes] = useState<number>(60);
 
   // Scheduling fields
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -84,6 +88,11 @@ export const AdminPlanClassModal: React.FC<{
     setSelectedCourseId(reschedule.course ? String(reschedule.course) : '');
     setSelectedTeacherId(reschedule.teacher ? String(reschedule.teacher) : '');
     setTitle(reschedule.title || '');
+    // Older classes have no planned length: use how long they really ran.
+    // Round to the nearest length the dropdown offers, so what the admin
+    // sees is what gets saved.
+    const len = plannedMinutes(reschedule);
+    setClassMinutes(CLASS_LENGTHS.reduce((a, b) => (Math.abs(b - len) < Math.abs(a - len) ? b : a)));
     setScheduledDate(date);
     setScheduledTime(time);
     setClassCount('1');
@@ -264,6 +273,7 @@ export const AdminPlanClassModal: React.FC<{
         course: Number(selectedCourseId),
         title: title.trim() || 'Live Class',
         scheduled_at: isoDateTime,
+        class_minutes: classMinutes,
         is_recurring: isRecurringSeries,
       };
 
@@ -284,6 +294,9 @@ export const AdminPlanClassModal: React.FC<{
       // The backend cancels the upcoming class once the new one is booked.
       if (isUpcoming) {
         payload.replaces = reschedule.id;
+      } else if (reschedule?.id) {
+        // A make-up for a missed class runs where that class ran (Meet or VCS classroom).
+        payload.makeup_of = reschedule.id;
       }
 
       // Backend auto-creates the Google Meet link through Google Calendar
@@ -293,7 +306,8 @@ export const AdminPlanClassModal: React.FC<{
         // The new class is booked; now take the missed one off the list.
         try {
           await axiosInstance.post(`/classroom/sessions/${reschedule.id}/resolve/`, {
-            resolution: 'rescheduled', note: `Moved to ${scheduledDate} ${scheduledTime} AST`,
+            // "(class N)" lets a saved class link find the make-up class.
+            resolution: 'rescheduled', note: `Moved to ${scheduledDate} ${scheduledTime} AST${result?.id ? ` (class ${result.id})` : ''}`,
           });
         } catch {
           toastManager.error('New class booked, but the old one is still on the missed list. Press Cancel on it.');
@@ -325,6 +339,7 @@ export const AdminPlanClassModal: React.FC<{
     setSelectedCourseId('');
     setSelectedTeacherId('');
     setTitle('');
+    setClassMinutes(60);
     setCopiedLink(false);
     onClose();
   };
@@ -536,6 +551,20 @@ export const AdminPlanClassModal: React.FC<{
                   placeholder="e.g. Add Math O Level - Unit 3 Lecture"
                   className={inputCls}
                 />
+              </Field>
+
+              <Field label="5. Class Length" required hint="Sets the end time students and the teacher see">
+                <select
+                  value={classMinutes}
+                  onChange={(e) => setClassMinutes(Number(e.target.value))}
+                  className={inputCls}
+                >
+                  {CLASS_LENGTHS.map((m) => (
+                    <option key={m} value={m}>
+                      {m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : m === 90 ? '1 hour 30 minutes' : '1 hour 15 minutes'}
+                    </option>
+                  ))}
+                </select>
               </Field>
             </div>
 

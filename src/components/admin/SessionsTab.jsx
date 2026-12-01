@@ -7,6 +7,7 @@ import { useDateFormatters } from "../../hooks";
 import CourseSelect from "../common/CourseSelect";
 import { getDisplayName } from "../../utils/userDisplay";
 import { TimeOptions } from "../../utils/timeSlots";
+import { classroomHref } from "../../utils/openMeet";
 
 const StatusHeaderTooltip = () => {
   const [pos, setPos] = useState(null);
@@ -499,7 +500,7 @@ const SessionsTab = ({
                             <i className="fab fa-whatsapp text-xs"></i>
                           </a>
                           <a
-                            href={session.meeting_link}
+                            href={classroomHref(session.meeting_link)}
                             target="_blank"
                             rel="noreferrer"
                             className="px-2.5 py-1 rounded-lg bg-[#6D5BFF] hover:bg-[#5B47FB] text-white text-xs font-semibold flex items-center gap-1 transition"
@@ -615,7 +616,7 @@ const SessionsTab = ({
                               <i className="fab fa-whatsapp text-xs"></i>
                             </a>
                             <a
-                              href={session.meeting_link}
+                              href={classroomHref(session.meeting_link)}
                               target="_blank"
                               rel="noreferrer"
                               title="Join Google Meet"

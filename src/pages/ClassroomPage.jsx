@@ -1,0 +1,416 @@
+// In-portal video classroom (JaaS = 8x8's hosted Jitsi). A class switched to
+// "VCS classroom" by an admin has meeting_link = <site>/classroom/<id>, so
+// every existing Join / Start button lands here. The backend checks who may
+// join (teacher + admins = moderators, enrolled students = participants),
+// marks the student's attendance and hands back a short-lived token.
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { axiosInstance } from "../utils";
+import { classEnd, classMinutes } from "../utils/classEnd";
+import { STUDENT_EARLY_JOIN_MIN } from "../utils/helper/StartSession";
+import { getTimezoneAbbr } from "../utils/validation";
+import { waLink } from "../utils/whatsapp";
+
+const SCRIPT_ID = "jaas-external-api";
+
+const SCRIPT_TIMEOUT_MS = 20000;
+
+function loadJitsiScript(appId) {
+  if (window.JitsiMeetExternalAPI) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const existing = document.getElementById(SCRIPT_ID);
+    const script = existing || document.createElement("script");
+    const fail = () => {
+      clearTimeout(timer);
+      script.remove(); // so the next try loads it again instead of waiting forever
+      reject(new Error("script"));
+    };
+    // Blocked (school / office network, ad blocker) or very slow: say so
+    // instead of showing a black box for ever.
+    const timer = setTimeout(fail, SCRIPT_TIMEOUT_MS);
+    script.addEventListener("load", () => { clearTimeout(timer); resolve(); }, { once: true });
+    script.addEventListener("error", fail, { once: true });
+    if (!existing) {
+      script.id = SCRIPT_ID;
+      script.async = true;
+      script.src = `https://8x8.vc/${appId}/external_api.js`;
+      document.head.appendChild(script);
+    }
+  });
+}
+
+
+const timeText = (d, tz) =>
+  d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) });
+
+// "7:30 – 8:30 AM PKT" in the time zone of the user's profile (as on the
+// dashboard), labelled.
+function classTimes(s, tz) {
+  if (!s?.scheduled_at) return "";
+  const zone = getTimezoneAbbr(tz);
+  return `${timeText(new Date(s.scheduled_at), tz)} – ${timeText(classEnd(s), tz)}${zone ? ` ${zone}` : ""}`;
+}
+
+const dayTime = (iso, tz) =>
+  new Date(iso).toLocaleString([], {
+    weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", ...(tz ? { timeZone: tz } : {}),
+  });
+
+// "4:05" / "1:02:09"
+function clock(ms) {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = String(t % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+// The live clock: counts down to the start, then shows how long the class has
+// been running and how much is left.
+function ClassClock({ live, now }) {
+  if (!live?.scheduled_at) return null;
+  const start = new Date(live.scheduled_at).getTime();
+  const plannedMs = classMinutes(live) * 60000;
+  if (live.status === "ended" || live.status === "cancelled" || live.status === "missed") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-300">
+        <i className="fas fa-flag-checkered" aria-hidden="true" /> Class {live.status}
+      </span>
+    );
+  }
+  // Counted from the class time, even when the teacher opened the room early.
+  if (now < start) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-200">
+        <i className="fas fa-hourglass-half text-amber-300" aria-hidden="true" />
+        Starts in <span className="tabular-nums">{clock(start - now)}</span>
+      </span>
+    );
+  }
+  const elapsed = now - start;
+  const over = elapsed > plannedMs;
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${over ? "text-rose-200" : "text-emerald-200"}`}>
+      <span className={`inline-block w-2 h-2 rounded-full ${over ? "bg-rose-400" : "bg-emerald-400"} animate-pulse`} />
+      Running <span className="tabular-nums">{clock(elapsed)}</span>
+      <span className="font-normal text-slate-300">
+        {over ? `· ${clock(elapsed - plannedMs)} over time` : `· ${clock(plannedMs - elapsed)} left`}
+      </span>
+    </span>
+  );
+}
+
+function TeacherBadge({ live }) {
+  if (!live) return null;
+  return live.teacher_joined ? (
+    <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/30">
+      <i className="fas fa-check" aria-hidden="true" /> Teacher has joined
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/30">
+      <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" /> Waiting for the teacher…
+    </span>
+  );
+}
+
+const homeFor = (role) =>
+  role === "teacher" ? "/teacher" : role === "admin" ? "/admin/live-classes" : role === "student" ? "/student" : "/";
+
+const FINISHED = ["ended", "cancelled", "missed"];
+
+export default function ClassroomPage() {
+  const { id } = useParams();
+  const role = useSelector((s) => s.auth.role);
+  const tz = useSelector((s) => s.auth.profile?.timezone) || undefined;
+  const holder = useRef(null);
+  const apiRef = useRef(null);
+  const [info, setInfo] = useState(null);
+  // { title?, text, next? (class time when too early), moved?, retry? }
+  const [error, setError] = useState(null);
+  const [left, setLeft] = useState(false);
+  const [live, setLive] = useState(null); // status poll: started? teacher in?
+  const [skew, setSkew] = useState(0); // server clock - this device's clock
+  const [now, setNow] = useState(() => Date.now());
+  const [teacherArrived, setTeacherArrived] = useState(false); // short "teacher joined" banner
+  const teacherWasIn = useRef(null);
+
+  const closeRoom = () => {
+    apiRef.current?.dispose();
+    apiRef.current = null;
+  };
+
+  // Clock tick.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Every 15 s: class status and whether the teacher has come in.
+  useEffect(() => {
+    if (!info || left) return undefined; // nothing to watch after leaving
+    let stop = false;
+    let hideBanner;
+    let reopen;
+    let t;
+    const poll = async () => {
+      try {
+        // The exact class this page opened (a saved weekly link opens this week's class).
+        const { data } = await axiosInstance.get(`/classroom/sessions/${info.session?.id || id}/classroom/status/`);
+        if (stop) return;
+        if (data.server_time) setSkew(new Date(data.server_time).getTime() - Date.now());
+        if (teacherWasIn.current === false && data.teacher_joined) {
+          setTeacherArrived(true);
+          clearTimeout(hideBanner);
+          hideBanner = setTimeout(() => setTeacherArrived(false), 8000);
+        }
+        teacherWasIn.current = !!data.teacher_joined;
+        setLive(data);
+        // The admin moved the class back to Google Meet (e.g. an emergency):
+        // leave this room and open the class link again. The server then
+        // records the join, puts the student on the Meet's guest list and
+        // sends them to the Meet.
+        if (data.video_provider === "meet" && data.meeting_link) {
+          stop = true;
+          clearInterval(t);
+          closeRoom();
+          setError({ moved: true, title: "Class moved to Google Meet", text: "Your class has moved to Google Meet. Taking you there now…" });
+          reopen = setTimeout(() => window.location.reload(), 3000);
+          return;
+        }
+        // Ended by the teacher or an admin, or closed automatically: nobody
+        // stays in the room without a teacher.
+        if (FINISHED.includes(data.status)) {
+          stop = true;
+          clearInterval(t);
+          closeRoom();
+          setError({ title: "The class has ended", text: "Thank you for joining. Your attendance has been recorded." });
+        }
+      } catch { /* keep the last known state */ }
+    };
+    poll();
+    t = setInterval(poll, 15000);
+    return () => { stop = true; clearInterval(t); clearTimeout(hideBanner); clearTimeout(reopen); };
+  }, [id, info, left]);
+
+  // A student who came too early: when the class opens for them.
+  const opensAt = error?.next && role === "student"
+    ? new Date(error.next).getTime() - STUDENT_EARLY_JOIN_MIN * 60000
+    : null;
+
+  // Count down and open the class by itself when it's time (same day only).
+  useEffect(() => {
+    if (!opensAt) return undefined;
+    const wait = opensAt - Date.now();
+    if (wait > 6 * 3600000) return undefined;
+    const t = setTimeout(() => window.location.reload(), Math.max(1000, wait + 2000));
+    return () => clearTimeout(t);
+  }, [opensAt]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let data;
+      // A teacher opening the class link starts the class on the server
+      // (same as the Start button), so nothing extra is needed here.
+      try {
+        ({ data } = await axiosInstance.get(`/classroom/sessions/${id}/classroom/`));
+      } catch (e) {
+        if (cancelled) return;
+        const body = e?.response?.data || {};
+        const meet = body.meeting_link && !String(body.meeting_link).includes("/classroom/") ? body.meeting_link : null;
+        // A class that runs on Google Meet (switched back, or the classroom
+        // couldn't open): the server has recorded the join; go straight there.
+        if ((e?.response?.status === 409 || e?.response?.status === 503) && meet) {
+          window.location.replace(meet);
+          return;
+        }
+        setError({
+          text: body.error || "We couldn't open this class. Please try again in a minute.",
+          next: body.next_class?.scheduled_at || null, // shown in the profile's time zone
+          retry: !body.error || e?.response?.status >= 500,
+        });
+        return;
+      }
+      if (cancelled) return;
+      setInfo(data);
+      try {
+        await loadJitsiScript(data.room.split("/")[0]);
+      } catch {
+        if (!cancelled) {
+          setError({
+            title: "The video didn't load",
+            text: "Your internet or network may be blocking the class video (8x8.vc). Try again, or switch to mobile data or another Wi-Fi.",
+            retry: true,
+          });
+        }
+        return;
+      }
+      if (cancelled || !holder.current) return;
+      const api = new window.JitsiMeetExternalAPI(data.domain, {
+        roomName: data.room,
+        jwt: data.jwt,
+        parentNode: holder.current,
+        userInfo: { displayName: data.display_name || "" },
+        width: "100%",
+        height: "100%",
+        configOverwrite: {
+          prejoinConfig: { enabled: true },
+          disableDeepLinking: true,
+          // No "invite people" / copy-room-link: the only way in is the VCS
+          // class link, which checks the login and the enrolment.
+          disableInviteFunctions: true,
+          hideConferenceSubject: false,
+          startWithAudioMuted: !data.moderator,
+          subject: data.session?.title || "VCS class",
+        },
+        interfaceConfigOverwrite: { SHOW_PROMOTIONAL_CLOSE_PAGE: false, MOBILE_APP_PROMO: false },
+      });
+      api.addListener("readyToClose", () => {
+        setLeft(true);
+        api.dispose();
+        apiRef.current = null;
+      });
+      // A failure inside the video room (key refused, monthly user limit,
+      // connection lost for good): our own message with a retry, not 8x8's.
+      api.addListener("errorOccurred", (ev) => {
+        if (!ev?.error?.isFatal) return;
+        api.dispose();
+        apiRef.current = null;
+        setError({
+          title: "The class video stopped",
+          text: "Something went wrong with the class video. Try again in a moment; if it keeps happening, message us on WhatsApp.",
+          retry: true,
+        });
+      });
+      apiRef.current = api;
+    })();
+    return () => {
+      cancelled = true;
+      apiRef.current?.dispose();
+      apiRef.current = null;
+    };
+  }, [id]);
+
+  const s = info?.session;
+
+  if (error || left) {
+    const tone = left ? "emerald" : error?.moved || opensAt ? "indigo" : "amber";
+    const toneCls = {
+      emerald: "bg-emerald-500/15 text-emerald-300",
+      indigo: "bg-indigo-500/15 text-indigo-300",
+      amber: "bg-amber-500/15 text-amber-300",
+    }[tone];
+    const icon = left ? "fa-check" : error?.moved ? "fa-right-left" : opensAt ? "fa-hourglass-half" : "fa-video";
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4 sm:px-6">
+        <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-10 text-center">
+          <div className={`mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full ${toneCls}`}>
+            <i className={`fas ${icon} text-2xl`} aria-hidden="true" />
+          </div>
+          <h1 className="text-3xl md:text-4xl font-semibold text-white">
+            {left ? "You left the class" : error?.title || (opensAt ? "Your class hasn't opened yet" : "Can't open the class")}
+          </h1>
+          <p className="mt-3 text-base text-slate-200">
+            {left ? "Your attendance has been recorded. You can rejoin while the class is running." : error.text}
+            {!left && error?.next && <> Next class: <strong className="text-indigo-200 font-semibold">{dayTime(error.next, tz)} {getTimezoneAbbr(tz)}</strong>.</>}
+          </p>
+          {opensAt && opensAt > now + skew && (
+            <p className="mt-4 text-lg font-semibold text-indigo-200">
+              Opens in <span className="tabular-nums">{clock(opensAt - (now + skew))}</span>
+              <span className="block text-sm font-normal text-slate-300">This page opens the class by itself.</span>
+            </p>
+          )}
+          <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+            {(left || error?.retry || error?.moved) && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="h-11 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-base font-semibold"
+              >
+                {left ? "Rejoin" : error?.moved ? "Go to Google Meet" : "Try again"}
+              </button>
+            )}
+            <Link
+              to={homeFor(role)}
+              className="h-11 px-5 inline-flex items-center justify-center rounded-xl border border-white/15 text-slate-100 text-base font-semibold hover:bg-white/5"
+            >
+              Back to my dashboard
+            </Link>
+          </div>
+          {!left && !error?.moved && (
+            <a
+              href={waLink(`Hi, I can't open my class (class ${s?.id || id}). ${error?.text || ""}`)}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300 hover:text-emerald-200"
+            >
+              <i className="fab fa-whatsapp text-base" aria-hidden="true" /> Need help? Message us on WhatsApp
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-[100dvh] bg-slate-950 text-slate-100 flex flex-col">
+      <header className="flex items-center gap-3 px-4 sm:px-6 h-16 border-b border-white/10 bg-slate-900/80 shrink-0">
+        <Link to={homeFor(role)} className="text-slate-200 hover:text-white text-sm font-semibold inline-flex items-center gap-2">
+          <i className="fas fa-arrow-left" aria-hidden="true" /> Dashboard
+        </Link>
+        <div className="min-w-0 flex-1 text-center">
+          <h1 className="truncate text-base sm:text-lg font-semibold text-white">{s?.title || "Opening your class…"}</h1>
+          {s && (
+            <p className="truncate text-sm text-slate-300">
+              {s.course_title && <span>{s.course_title}</span>}
+              {s.teacher_name && (
+                <span>
+                  {s.course_title ? " · " : ""}Teacher: <span className="text-slate-100 font-semibold">{s.teacher_name}</span>
+                </span>
+              )}
+              {s.scheduled_at && (
+                <span>
+                  {" · "}
+                  <i className="fas fa-clock text-cyan-300 mr-1" aria-hidden="true" />
+                  <span className="text-cyan-200 font-semibold">{classTimes(s, tz)}</span>
+                </span>
+              )}
+            </p>
+          )}
+        </div>
+        {info && (
+          <span
+            className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+              info.moderator ? "bg-indigo-500/20 text-indigo-200" : "bg-emerald-500/15 text-emerald-200"
+            }`}
+          >
+            {info.moderator ? "Host" : "Student"}
+          </span>
+        )}
+      </header>
+      {live && (
+        <div className="relative flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 border-b border-white/10 bg-slate-900/60 shrink-0">
+          <ClassClock live={live} now={now + skew} />
+          <TeacherBadge live={live} />
+          {teacherArrived && (
+            <div
+              role="status"
+              className="absolute left-1/2 top-full z-10 mt-2 -translate-x-1/2 rounded-xl bg-emerald-600 px-4 py-2 text-base font-semibold text-white shadow-lg"
+            >
+              <i className="fas fa-chalkboard-user mr-2" aria-hidden="true" />
+              Your teacher has joined the class
+            </div>
+          )}
+        </div>
+      )}
+      <div ref={holder} className="flex-1 min-h-0 bg-black">
+        {!info && (
+          <div className="h-full flex items-center justify-center text-slate-200 text-base gap-3">
+            <i className="fas fa-spinner animate-spin" aria-hidden="true" /> Opening your class…
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

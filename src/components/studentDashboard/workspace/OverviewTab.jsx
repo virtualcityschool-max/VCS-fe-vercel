@@ -13,7 +13,7 @@ import {
 import { getCourseImage } from "../../../utils/courseImageUtils";
 import { useDateFormatters } from "../../../hooks/useDateFormatters";
 import { toastManager } from "../../../utils/toastManager";
-import { getSessionPhase, isSessionOver, isSessionExpired, isWithinSessionWindow } from "../../../utils/helper/StartSession";
+import { getSessionPhase, isSessionOver, isSessionExpired, isWithinSessionWindow, STUDENT_EARLY_JOIN_MIN } from "../../../utils/helper/StartSession";
 import DigitalSessionClock from "../../common/DigitalSessionClock";
 import IssueInJoiningClassBanner from "../../common/IssueInJoiningClassBanner";
 import { openMeet } from "../../../utils/openMeet";
@@ -124,7 +124,7 @@ const OverviewTab = ({ onOpenSubmitModal }) => {
         return;
       }
       if (!isWithinSessionWindow(scheduledAt) && sessionToJoin.status !== "live") {
-        toastManager.info("You can join up to 60 minutes before the scheduled class time.");
+        toastManager.info(`You can join up to ${STUDENT_EARLY_JOIN_MIN} minutes before the scheduled class time.`);
         return;
       }
     }
@@ -269,7 +269,7 @@ const OverviewTab = ({ onOpenSubmitModal }) => {
                           : isLive
                           ? "Enter Google Meet (Live Now)"
                           : phase === "upcoming"
-                          ? `Opens at ${formatTime(new Date(new Date(ses.scheduled_at).getTime() - 60 * 60000).toISOString(), timezone)}`
+                          ? `Opens at ${formatTime(new Date(new Date(ses.scheduled_at).getTime() - STUDENT_EARLY_JOIN_MIN * 60000).toISOString(), timezone)}`
                           : diffMins > 0
                           ? `Join Meet (Starts in ${diffMins}m)`
                           : "Enter Google Meet"}

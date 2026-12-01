@@ -6,8 +6,13 @@ import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, Copy, In
 import { AdminPlanClassModal } from '../components/common/AdminPlanClassModal';
 import { SessionChangeButtons, canChangeSession } from '../components/common/SessionChangeButtons';
 import { MissedClassesReview } from '../components/MissedClassesReview';
+import { classroomHref } from '../../utils/openMeet';
+import { classEnd, liveUntil } from '../../utils/classEnd';
 // @ts-ignore
 import DigitalSessionClock from '../../components/common/DigitalSessionClock';
+
+// A teacher can open a class up to 60 minutes before its time (same as the server).
+const TEACHER_EARLY_MIN = 60;
 
 type Phase = 'live' | 'late' | 'missed' | 'soon' | 'later' | 'ended' | 'cancelled';
 
@@ -27,7 +32,7 @@ const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m %
 // Live Classes: today's Google Meet classes with who is in them, and a Join
 // button so an admin can drop in and observe a class.
 export const LiveClassesView: React.FC = () => {
-  const { sessions = [], rawAttendanceAll = [], subjects = [], reload, tzIana, setCurrentView, resolveMissedSession, cancelUpcomingSession, endSession, can } = useApp() as any;
+  const { sessions = [], rawAttendanceAll = [], subjects = [], reload, tzIana, setCurrentView, resolveMissedSession, cancelUpcomingSession, setVideoProvider, endSession, can } = useApp() as any;
   const canResolve = can('manage_academics');
   const [mode, setMode] = useState<'upcoming' | 'past'>('upcoming');
   const [dayOffset, setDayOffset] = useState(0);
@@ -83,11 +88,13 @@ export const LiveClassesView: React.FC = () => {
         const r = s._raw || {};
         const start = new Date(r.scheduled_at);
         // A class ended by hand ends when it was ended, not at its planned time.
-        const end = r.ended_at ? new Date(r.ended_at) : new Date(start.getTime() + (r.duration_mins || 60) * 60000);
+        const end = classEnd(r);
         const t = now;
         const att = attendanceBySession.get(String(r.id)) || [];
         const teacherJoined = att.some((a: any) => a.participant_role === 'teacher' && a.joined_at);
-        const isPastEnd = t > end.getTime();
+        // A class still live may run over its planned length: it stays live
+        // as long as students can join (90 minutes from the start).
+        const isPastEnd = t > (r.status === 'live' ? liveUntil(r) : end).getTime();
         // A class is missed if marked missed in DB, teacher never joined, or scheduled time passed without starting.
         // It stays flagged as missed until an admin resolves it (held / cancelled / rescheduled / dismissed).
         const isMissed =
@@ -112,13 +119,18 @@ export const LiveClassesView: React.FC = () => {
         return {
           id: String(r.id), r, start, end, phase,
           title: r.title, course: r.course_title || subject?.name || '', batch: subject?.batchName || '',
-          teacher: r.teacher_name || 'No teacher', link: r.meeting_link || '',
+          teacher: r.teacher_name || 'No teacher', link: r.meeting_link || '', jaas: r.video_provider === 'jaas',
           expected: r.enrollment_count ?? null,
           teacherIn: att.some((a: any) => a.participant_role === 'teacher' && inNow(a)),
           // The site only sees someone press Join; Google Meet does not tell it when
           // they leave. So show WHEN they joined, never "in the class now".
           teacherJoinedAt: (att.find((a: any) => a.participant_role === 'teacher' && a.joined_at) || {}).joined_at || null,
           teacherJoined,
+          // Room can't change once the teacher may open the class (60 min before)
+          // or anyone has joined: a teacher already in Meet would be split from
+          // the students.
+          switchLocked: r.status === 'live' || att.some((a: any) => a.joined_at)
+            || t >= start.getTime() - TEACHER_EARLY_MIN * 60000,
           studentsNow: studentsAtt.filter(inNow).length,
           present: studentsAtt.filter((a: any) => a.status === 'present').length,
           late: studentsAtt.filter((a: any) => a.status === 'late').length,
@@ -160,9 +172,9 @@ export const LiveClassesView: React.FC = () => {
     const st = PHASE_STYLE[x.phase as Phase];
     const t = now;
     const timing =
-      x.phase === 'live' ? `Live for ${dur(mins(t - x.start.getTime()))} · ends ${timeOf(x.end)}`
+      x.phase === 'live' ? `Live for ${dur(mins(t - x.start.getTime()))} · ${t > x.end.getTime() ? `running over (planned end ${timeOf(x.end)})` : `ends ${timeOf(x.end)}`}`
       : x.phase === 'late' ? `Was due ${dur(mins(t - x.start.getTime()))} ago`
-      : x.phase === 'missed' ? `${x.start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(tzIana ? { timeZone: tzIana } : {}) })} · ${x.r.status === 'live' ? `teacher not joined · open until ${timeOf(x.end)}` : 'never started'}`
+      : x.phase === 'missed' ? `${x.start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(tzIana ? { timeZone: tzIana } : {}) })} · ${x.r.status === 'live' ? `teacher not joined · open until ${timeOf(liveUntil(x.r))}` : 'never started'}`
       : x.phase === 'soon' || x.phase === 'later' ? `Starts in ${dur(mins(x.start.getTime() - t))}`
       : x.phase === 'cancelled' ? 'Cancelled'
       : `Ended ${timeOf(x.end)}`;
@@ -191,7 +203,7 @@ export const LiveClassesView: React.FC = () => {
           </div>
           {x.link && (
             <div className="text-xs text-indigo-300/80 font-mono truncate mt-0.5 select-all hover:text-indigo-200">
-              {x.link.replace(/^https?:\/\//, '')}
+              {x.jaas ? 'VCS classroom (in the website)' : x.link.replace(/^https?:\/\//, '')}
             </div>
           )}
         </div>
@@ -228,7 +240,7 @@ export const LiveClassesView: React.FC = () => {
                   setCopiedId(x.id);
                   setTimeout(() => setCopiedId(null), 2000);
                 }}
-                title="Copy Google Meet Link"
+                title={x.jaas ? "Copy class link" : "Copy Google Meet Link"}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-[#1E2648] hover:bg-[#2A3563] text-slate-200 hover:text-white border border-[#2A3563]/50 transition"
               >
                 {copiedId === x.id ? (
@@ -244,19 +256,44 @@ export const LiveClassesView: React.FC = () => {
                 )}
               </button>
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(`Join Class: ${x.title || x.course}\nGoogle Meet Link: ${x.link}`)}`}
+                href={`https://wa.me/?text=${encodeURIComponent(`Join Class: ${x.title || x.course}\n${x.jaas ? 'Class link' : 'Google Meet Link'}: ${x.link}`)}`}
                 target="_blank"
                 rel="noreferrer"
-                title="Share Google Meet Link on WhatsApp"
+                title={x.jaas ? "Share class link on WhatsApp" : "Share Google Meet Link on WhatsApp"}
                 className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 transition"
               >
                 <Share2 className="w-3 h-3" />
               </a>
             </div>
           )}
-          {!ended && x.link && (
+          {/* Not once students can join or the class is running: that would split it between two rooms. */}
+          {!ended && canResolve && !x.switchLocked && x.phase !== 'live' && x.phase !== 'late' && (
+            <button
+              type="button"
+              onClick={() => setVideoProvider(x.id, x.jaas ? 'meet' : 'jaas')}
+              title={x.jaas ? 'Runs in the VCS classroom. Click to go back to Google Meet.' : 'Runs on Google Meet. Click to use the VCS classroom inside the website.'}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition whitespace-nowrap cursor-pointer ${x.jaas ? 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40 hover:bg-cyan-500/25' : 'bg-[#1E2648] text-slate-200 border-[#2A3563]/50 hover:bg-[#2A3563]'}`}
+            >
+              <Radio className="w-3 h-3" /> {x.jaas ? 'VCS classroom' : 'Meet'}
+            </button>
+          )}
+          {/* Emergency: a running VCS-classroom class can go back to Google Meet;
+              everyone in the classroom is sent there by the class page. */}
+          {!ended && canResolve && x.jaas && x.switchLocked && (
+            <button
+              type="button"
+              onClick={() => setVideoProvider(x.id, 'meet', { emergency: true })}
+              title="If the VCS classroom is not working, move this running class to Google Meet. Everyone in it is sent there."
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition whitespace-nowrap cursor-pointer bg-amber-500/15 text-amber-200 border-amber-400/40 hover:bg-amber-500/25"
+            >
+              <AlertTriangle className="w-3 h-3" /> Move to Meet
+            </button>
+          )}
+          {/* A VCS-classroom link opens whichever class of the series is on now,
+              so a later week's row has no Join (it would open today's class). */}
+          {!ended && x.link && !(x.jaas && x.phase === 'later') && (
             <a
-              href={x.link}
+              href={classroomHref(x.link)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap bg-[#6D5BFF] hover:bg-[#5B47FB] transition"

@@ -11,7 +11,7 @@ import {
 } from "../../store/slices/studentDashboardSlice";
 import { toastManager } from "../../utils/toastManager";
 import { useDateFormatters } from "../../hooks/useDateFormatters";
-import {  isWithinSessionWindow, isSessionExpired } from "../../utils/helper/StartSession";
+import {  isWithinSessionWindow, isSessionExpired, STUDENT_EARLY_JOIN_MIN } from "../../utils/helper/StartSession";
 import { extractApiErrorMessage, showApiError } from "../../utils/apiErrorHandler";
 import { getStorageUrl } from "../../utils/storageUrl";
 import ConfirmDialog from "../common/ConfirmDialog";
@@ -21,7 +21,7 @@ import GmailNotice from "../common/GmailNotice";
 import IssueInJoiningClassBanner from "../common/IssueInJoiningClassBanner";
 import StudentSessionCard from "../sessions/StudentSessionCard";
 import { sizedImage } from "../../utils/imageCdn";
-import { openMeet } from "../../utils/openMeet";
+import { openMeet, classroomHref } from "../../utils/openMeet";
 
 const tzToUTCMs = (dateStr, timeStr, tz) => {
   if (!tz) return new Date(`${dateStr}T${timeStr}`).getTime();
@@ -79,7 +79,7 @@ const LiveScheduleList = () => {
     }
     try {
       new URL(link);
-      if (win) win.location.href = link;
+      if (win) win.location.href = classroomHref(link);
       else openMeet(link);
     } catch {
       win?.close();
@@ -120,7 +120,7 @@ const LiveScheduleList = () => {
       if (
         msg === "You cannot join before the scheduled time." ||
         msg === "You can join up to 30 minutes before the scheduled time." ||
-        msg.includes("up to 20 minutes before")
+        msg.includes("minutes before")
       ) {
         setTooEarlyOpen(true);
       } else {
@@ -416,7 +416,7 @@ const LiveScheduleList = () => {
         open={tooEarlyOpen}
         variant="primary"
         title="Too Early to Join"
-        message="You can join up to 20 minutes before the scheduled time."
+        message={`You can join up to ${STUDENT_EARLY_JOIN_MIN} minutes before the scheduled time.`}
         confirmLabel="Got it"
         cancelLabel={null}
         onConfirm={() => setTooEarlyOpen(false)}

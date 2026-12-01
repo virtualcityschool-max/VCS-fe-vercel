@@ -18,6 +18,7 @@ import { useDateFormatters } from "../../hooks";
 import { toastManager } from "../../utils/toastManager";
 import IssueInJoiningClassBanner from "../../components/common/IssueInJoiningClassBanner";
 import { clampDate, validateSessionCreate, validateSessionEdit } from "../../utils/validation";
+import { classroomHref } from "../../utils/openMeet";
 
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
@@ -611,7 +612,7 @@ const TeacherSessionCalendar = () => {
                     <div className="flex gap-2">
                       {s.meeting_link && (
                         <a
-                          href={s.meeting_link}
+                          href={classroomHref(s.meeting_link)}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => recordStart(s)}
@@ -685,7 +686,7 @@ const TeacherSessionCalendar = () => {
                         <div className="flex items-center gap-2 justify-end">
                           {s.meeting_link && (
                             <a
-                              href={s.meeting_link}
+                              href={classroomHref(s.meeting_link)}
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={() => recordStart(s)}

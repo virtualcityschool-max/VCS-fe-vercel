@@ -3,7 +3,9 @@ import { openMeet } from "../openMeet";
 const DAY_MAP = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
 
   const SESSION_DURATION_MS = 90 * 60 * 1000; // max 90 minutes
-  const SESSION_EARLY_BUFFER_MS = 60 * 60 * 1000; // 60 minutes early
+  // Students can join 15 minutes before the class (founder 2026-11-29). Same as the server.
+  export const STUDENT_EARLY_JOIN_MIN = 15;
+  const SESSION_EARLY_BUFFER_MS = STUDENT_EARLY_JOIN_MIN * 60 * 1000;
   const SESSION_WINDOW_MS  = SESSION_DURATION_MS;
 
   export const isWithinSessionWindow = (scheduleAt) => {

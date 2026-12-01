@@ -66,6 +66,10 @@
       "destination": "/shell.html"
     },
     {
+      "source": "/classroom/:path*",
+      "destination": "/shell.html"
+    },
+    {
       "source": "/student",
       "destination": "/shell.html"
     },

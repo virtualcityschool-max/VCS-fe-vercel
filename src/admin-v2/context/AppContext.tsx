@@ -6,6 +6,7 @@
 // the API has no value for a field, the field is left empty and the view shows
 // "—" rather than an invented number.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { classEnd, liveUntil } from '../../utils/classEnd';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import type {
@@ -488,9 +489,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     () =>
       raw.sessions.filter((x: any) => {
         if (x.status !== 'live') return false;
-        const start = new Date(x.scheduled_at);
-        const end = new Date(start.getTime() + (x.duration_mins || 60) * 60000);
-        return Date.now() <= end.getTime();
+        return Date.now() <= liveUntil(x).getTime();
       }).length,
     [raw.sessions]
   );
@@ -515,9 +514,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const sessions: TimetableSession[] = useMemo(() => raw.sessions.map((s: any) => {
     const start = new Date(s.scheduled_at);
-    const end = new Date(start.getTime() + (s.duration_mins || 60) * 60000);
+    const end = classEnd(s);
     const c: any = courseById.get(sid(s.course));
-    const isPastEnd = Date.now() > end.getTime();
+    // A live class may run over its planned length (students can join for 90 minutes).
+    const isPastEnd = Date.now() > (s.status === 'live' ? liveUntil(s) : end).getTime();
     // A class opens by itself at its time, so "live" does not mean it is being
     // taught: 20 minutes in with no teacher, it is flagged as missed.
     const teacherNotJoined = s.status === 'live' && s.session_type !== 'admin_teacher'
@@ -1080,6 +1080,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return await run(() => axiosInstance.patch(`/classroom/sessions/${id}/cancel/`), 'Class deleted', ['sessions', 'audit']);
   };
 
+  // Google Meet or the in-portal VCS classroom (JaaS). A weekly class switches
+  // with its upcoming classes; past classes are never changed.
+  const setVideoProvider = async (id: string, provider: 'meet' | 'jaas', opts: { emergency?: boolean } = {}) => {
+    const s0: any = raw.sessions.find((x: any) => sid(x.id) === sid(id));
+    const weekly = !!(s0?.is_recurring || s0?.is_child);
+    const where = provider === 'jaas' ? 'the VCS classroom (inside the website)' : 'Google Meet';
+    const ok = await confirmAction(opts.emergency ? {
+      title: 'Move this running class to Google Meet?',
+      message: `Use this only if the VCS classroom is not working. Everyone in ${s0?.title || 'the class'} is sent to Google Meet within about 15 seconds. Only this class moves; later classes stay in the VCS classroom.`,
+      confirmLabel: 'Move to Google Meet now',
+    } : {
+      title: provider === 'jaas' ? 'Use the VCS classroom?' : 'Go back to Google Meet?',
+      message: `${s0?.title || 'This class'}${weekly ? ' and its upcoming weekly classes' : ''} will open in ${where}. The Join buttons for the teacher and students update by themselves.`,
+      confirmLabel: provider === 'jaas' ? 'Use VCS classroom' : 'Use Google Meet',
+    });
+    if (!ok) return false;
+    return await run(
+      async () => {
+        const { data } = await axiosInstance.post(`/classroom/sessions/${id}/video-provider/`, { provider, scope: weekly && !opts.emergency ? 'series' : 'this' });
+        // A class people are already in is never moved by a series switch.
+        const kept = (data?.left_alone || []).map((x: any) => x.when).join(', ');
+        if (kept) addToast(`Left as it is because it is open or running now: ${kept}. Switch it after it ends.`, 'warning');
+      },
+      provider === 'jaas' ? 'Class moved to the VCS classroom' : 'Class moved back to Google Meet',
+      ['sessions', 'audit']
+    );
+  };
+
   const batchResolveMissedSessions = async (ids: string[], resolution: 'held' | 'cancelled', note = '') => {
     if (!ids || !ids.length) return false;
     const words = { held: 'Mark as held', cancelled: 'Cancel' };
@@ -1219,7 +1247,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     enrollments, addEnrollment, addEnrollments, removeEnrollment,
     teachers, addTeacher, updateTeacher, toggleTeacherStatus, bulkAssignSubject, allocateTeacherSubject, deallocateTeacherSubject,
     levelOptions: raw.categories, parents, addParent, addAdmin, allUsers, updateStaffRole, toggleUserStatus,
-    can, canView, isSuperAdmin, recommendFreeAccess, resolveMissedSession, cancelUpcomingSession, batchResolveMissedSessions, setAttendanceStatus, attendanceSummary,
+    can, canView, isSuperAdmin, recommendFreeAccess, resolveMissedSession, cancelUpcomingSession, setVideoProvider, batchResolveMissedSessions, setAttendanceStatus, attendanceSummary,
     liveNowCount, setTeacherAreas, setTeacherShowcase, subjects, catalog, addBatch, renameBatch, moveBatch, updateCatalogSubject, addSubject, updateSubject, toggleSubjectStatus, levels, addLevel, removeLevel,
     sessions, addSession, updateSession, deleteSession, endSession, meetings, addMeeting,
     subscriptions, renewSubscription, cancelSubscription, referrals,

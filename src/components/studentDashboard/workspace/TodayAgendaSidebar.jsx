@@ -13,7 +13,7 @@ import ReferralLinkCard from "../../common/ReferralLinkCard";
 import StudentWorkspaceCard from "./StudentWorkspaceCard";
 import { toastManager } from "../../../utils/toastManager";
 import DigitalSessionClock from "../../common/DigitalSessionClock";
-import { isWithinSessionWindow, isSessionExpired, getSessionPhase, isSessionOver } from "../../../utils/helper/StartSession";
+import { isWithinSessionWindow, isSessionExpired, getSessionPhase, isSessionOver, STUDENT_EARLY_JOIN_MIN } from "../../../utils/helper/StartSession";
 import IssueInJoiningClassBanner from "../../common/IssueInJoiningClassBanner";
 import { openMeet } from "../../../utils/openMeet";
 
@@ -99,7 +99,7 @@ const TodayAgendaSidebar = ({
         return;
       }
       if (!isWithinSessionWindow(scheduledAt) && sessionToJoin.status !== "live") {
-        toastManager.info("You can join up to 60 minutes before the scheduled class time.");
+        toastManager.info(`You can join up to ${STUDENT_EARLY_JOIN_MIN} minutes before the scheduled class time.`);
         return;
       }
     }
@@ -227,7 +227,7 @@ const TodayAgendaSidebar = ({
                       {joiningId === sId
                         ? "Entering Room..."
                         : phase === "upcoming"
-                        ? `Join opens at ${formatTime(new Date(new Date(session.scheduled_at).getTime() - 60 * 60000).toISOString(), timezone)}`
+                        ? `Join opens at ${formatTime(new Date(new Date(session.scheduled_at).getTime() - STUDENT_EARLY_JOIN_MIN * 60000).toISOString(), timezone)}`
                         : phase === "live"
                         ? "Enter Google Meet (Live Now)"
                         : diffMins !== null && diffMins > 0
@@ -246,7 +246,7 @@ const TodayAgendaSidebar = ({
             </div>
             <p className="text-xs font-bold text-white">No Live Classes Scheduled</p>
             <p className="text-xs text-slate-400">
-              When faculty initiates a session, your Google Meet link unlocks 60 minutes prior.
+              When faculty initiates a session, your class link unlocks {STUDENT_EARLY_JOIN_MIN} minutes prior.
             </p>
             <IssueInJoiningClassBanner variant="alert" />
           </div>
