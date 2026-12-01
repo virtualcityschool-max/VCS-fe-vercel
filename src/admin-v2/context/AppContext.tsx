@@ -1097,7 +1097,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     if (!ok) return false;
     return await run(
-      () => axiosInstance.post(`/classroom/sessions/${id}/video-provider/`, { provider, scope: weekly && !opts.emergency ? 'series' : 'this' }),
+      async () => {
+        const { data } = await axiosInstance.post(`/classroom/sessions/${id}/video-provider/`, { provider, scope: weekly && !opts.emergency ? 'series' : 'this' });
+        // A class people are already in is never moved by a series switch.
+        const kept = (data?.left_alone || []).map((x: any) => x.when).join(', ');
+        if (kept) addToast(`Left as it is because it is open or running now: ${kept}. Switch it after it ends.`, 'warning');
+      },
       provider === 'jaas' ? 'Class moved to the VCS classroom' : 'Class moved back to Google Meet',
       ['sessions', 'audit']
     );

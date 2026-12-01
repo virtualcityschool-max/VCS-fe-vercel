@@ -8,23 +8,29 @@ import { Link, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { axiosInstance } from "../utils";
 import { classEnd, classMinutes } from "../utils/classEnd";
+import { STUDENT_EARLY_JOIN_MIN } from "../utils/helper/StartSession";
+import { getTimezoneAbbr } from "../utils/validation";
+import { waLink } from "../utils/whatsapp";
 
 const SCRIPT_ID = "jaas-external-api";
+
+const SCRIPT_TIMEOUT_MS = 20000;
 
 function loadJitsiScript(appId) {
   if (window.JitsiMeetExternalAPI) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const existing = document.getElementById(SCRIPT_ID);
     const script = existing || document.createElement("script");
-    script.addEventListener("load", () => resolve(), { once: true });
-    script.addEventListener(
-      "error",
-      () => {
-        script.remove(); // so the next try loads it again instead of waiting forever
-        reject(new Error("script"));
-      },
-      { once: true },
-    );
+    const fail = () => {
+      clearTimeout(timer);
+      script.remove(); // so the next try loads it again instead of waiting forever
+      reject(new Error("script"));
+    };
+    // Blocked (school / office network, ad blocker) or very slow: say so
+    // instead of showing a black box for ever.
+    const timer = setTimeout(fail, SCRIPT_TIMEOUT_MS);
+    script.addEventListener("load", () => { clearTimeout(timer); resolve(); }, { once: true });
+    script.addEventListener("error", fail, { once: true });
     if (!existing) {
       script.id = SCRIPT_ID;
       script.async = true;
@@ -35,19 +41,21 @@ function loadJitsiScript(appId) {
 }
 
 
-const timeText = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const timeText = (d, tz) =>
+  d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...(tz ? { timeZone: tz } : {}) });
 
-// "7:30 – 8:30 AM GMT+3" in the viewer's own time zone.
-function classTimes(s) {
+// "7:30 – 8:30 AM PKT" in the time zone of the user's profile (as on the
+// dashboard), labelled.
+function classTimes(s, tz) {
   if (!s?.scheduled_at) return "";
-  const start = new Date(s.scheduled_at);
-  const end = classEnd(s);
-  const zone =
-    new Intl.DateTimeFormat([], { timeZoneName: "short" })
-      .formatToParts(start)
-      .find((p) => p.type === "timeZoneName")?.value || "";
-  return `${timeText(start)} – ${timeText(end)}${zone ? ` ${zone}` : ""}`;
+  const zone = getTimezoneAbbr(tz);
+  return `${timeText(new Date(s.scheduled_at), tz)} – ${timeText(classEnd(s), tz)}${zone ? ` ${zone}` : ""}`;
 }
+
+const dayTime = (iso, tz) =>
+  new Date(iso).toLocaleString([], {
+    weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", ...(tz ? { timeZone: tz } : {}),
+  });
 
 // "4:05" / "1:02:09"
 function clock(ms) {
@@ -71,7 +79,8 @@ function ClassClock({ live, now }) {
       </span>
     );
   }
-  if (now < start && live.status !== "live") {
+  // Counted from the class time, even when the teacher opened the room early.
+  if (now < start) {
     return (
       <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-200">
         <i className="fas fa-hourglass-half text-amber-300" aria-hidden="true" />
@@ -79,8 +88,7 @@ function ClassClock({ live, now }) {
       </span>
     );
   }
-  const from = live.started_at ? new Date(live.started_at).getTime() : start;
-  const elapsed = now - from;
+  const elapsed = now - start;
   const over = elapsed > plannedMs;
   return (
     <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${over ? "text-rose-200" : "text-emerald-200"}`}>
@@ -109,19 +117,28 @@ function TeacherBadge({ live }) {
 const homeFor = (role) =>
   role === "teacher" ? "/teacher" : role === "admin" ? "/admin/live-classes" : role === "student" ? "/student" : "/";
 
+const FINISHED = ["ended", "cancelled", "missed"];
+
 export default function ClassroomPage() {
   const { id } = useParams();
   const role = useSelector((s) => s.auth.role);
+  const tz = useSelector((s) => s.auth.profile?.timezone) || undefined;
   const holder = useRef(null);
   const apiRef = useRef(null);
   const [info, setInfo] = useState(null);
-  const [error, setError] = useState(null); // { text, meetLink }
+  // { title?, text, next? (class time when too early), moved?, retry? }
+  const [error, setError] = useState(null);
   const [left, setLeft] = useState(false);
   const [live, setLive] = useState(null); // status poll: started? teacher in?
   const [skew, setSkew] = useState(0); // server clock - this device's clock
   const [now, setNow] = useState(() => Date.now());
   const [teacherArrived, setTeacherArrived] = useState(false); // short "teacher joined" banner
   const teacherWasIn = useRef(null);
+
+  const closeRoom = () => {
+    apiRef.current?.dispose();
+    apiRef.current = null;
+  };
 
   // Clock tick.
   useEffect(() => {
@@ -134,6 +151,7 @@ export default function ClassroomPage() {
     if (!info || left) return undefined; // nothing to watch after leaving
     let stop = false;
     let hideBanner;
+    let reopen;
     let t;
     const poll = async () => {
       try {
@@ -150,26 +168,44 @@ export default function ClassroomPage() {
         setLive(data);
         // The admin moved the class back to Google Meet (e.g. an emergency):
         // leave this room and open the class link again. The server then
-        // records the join and sends everyone to the Meet.
+        // records the join, puts the student on the Meet's guest list and
+        // sends them to the Meet.
         if (data.video_provider === "meet" && data.meeting_link) {
           stop = true;
           clearInterval(t);
-          apiRef.current?.dispose();
-          apiRef.current = null;
-          setError({ moved: true, text: "Your class has moved to Google Meet. Taking you there now…", meetLink: data.meeting_link });
-          setTimeout(() => window.location.reload(), 3000);
+          closeRoom();
+          setError({ moved: true, title: "Class moved to Google Meet", text: "Your class has moved to Google Meet. Taking you there now…" });
+          reopen = setTimeout(() => window.location.reload(), 3000);
           return;
         }
-        if (["ended", "cancelled", "missed"].includes(data.status)) {
+        // Ended by the teacher or an admin, or closed automatically: nobody
+        // stays in the room without a teacher.
+        if (FINISHED.includes(data.status)) {
           stop = true;
           clearInterval(t);
+          closeRoom();
+          setError({ title: "The class has ended", text: "Thank you for joining. Your attendance has been recorded." });
         }
       } catch { /* keep the last known state */ }
     };
     poll();
     t = setInterval(poll, 15000);
-    return () => { stop = true; clearInterval(t); clearTimeout(hideBanner); };
+    return () => { stop = true; clearInterval(t); clearTimeout(hideBanner); clearTimeout(reopen); };
   }, [id, info, left]);
+
+  // A student who came too early: when the class opens for them.
+  const opensAt = error?.next && role === "student"
+    ? new Date(error.next).getTime() - STUDENT_EARLY_JOIN_MIN * 60000
+    : null;
+
+  // Count down and open the class by itself when it's time (same day only).
+  useEffect(() => {
+    if (!opensAt) return undefined;
+    const wait = opensAt - Date.now();
+    if (wait > 6 * 3600000) return undefined;
+    const t = setTimeout(() => window.location.reload(), Math.max(1000, wait + 2000));
+    return () => clearTimeout(t);
+  }, [opensAt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -182,17 +218,17 @@ export default function ClassroomPage() {
       } catch (e) {
         if (cancelled) return;
         const body = e?.response?.data || {};
-        // A class that runs on Google Meet (e.g. switched back): go straight there.
-        if (e?.response?.status === 409 && body.meeting_link && !String(body.meeting_link).includes("/classroom/")) {
-          window.location.replace(body.meeting_link);
+        const meet = body.meeting_link && !String(body.meeting_link).includes("/classroom/") ? body.meeting_link : null;
+        // A class that runs on Google Meet (switched back, or the classroom
+        // couldn't open): the server has recorded the join; go straight there.
+        if ((e?.response?.status === 409 || e?.response?.status === 503) && meet) {
+          window.location.replace(meet);
           return;
         }
-        const next = body.next_class?.scheduled_at
-          ? ` Next class: ${new Date(body.next_class.scheduled_at).toLocaleString([], { weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.`
-          : "";
         setError({
-          text: (body.error || "We couldn't open this class. Please try again in a minute.") + next,
-          meetLink: body.meeting_link && !String(body.meeting_link).includes("/classroom/") ? body.meeting_link : null,
+          text: body.error || "We couldn't open this class. Please try again in a minute.",
+          next: body.next_class?.scheduled_at || null, // shown in the profile's time zone
+          retry: !body.error || e?.response?.status >= 500,
         });
         return;
       }
@@ -201,7 +237,13 @@ export default function ClassroomPage() {
       try {
         await loadJitsiScript(data.room.split("/")[0]);
       } catch {
-        if (!cancelled) setError({ text: "The video service didn't load. Check your internet and reload the page." });
+        if (!cancelled) {
+          setError({
+            title: "The video didn't load",
+            text: "Your internet or network may be blocking the class video (8x8.vc). Try again, or switch to mobile data or another Wi-Fi.",
+            retry: true,
+          });
+        }
         return;
       }
       if (cancelled || !holder.current) return;
@@ -229,6 +271,18 @@ export default function ClassroomPage() {
         api.dispose();
         apiRef.current = null;
       });
+      // A failure inside the video room (key refused, monthly user limit,
+      // connection lost for good): our own message with a retry, not 8x8's.
+      api.addListener("errorOccurred", (ev) => {
+        if (!ev?.error?.isFatal) return;
+        api.dispose();
+        apiRef.current = null;
+        setError({
+          title: "The class video stopped",
+          text: "Something went wrong with the class video. Try again in a moment; if it keeps happening, message us on WhatsApp.",
+          retry: true,
+        });
+      });
       apiRef.current = api;
     })();
     return () => {
@@ -241,37 +295,41 @@ export default function ClassroomPage() {
   const s = info?.session;
 
   if (error || left) {
+    const tone = left ? "emerald" : error?.moved || opensAt ? "indigo" : "amber";
+    const toneCls = {
+      emerald: "bg-emerald-500/15 text-emerald-300",
+      indigo: "bg-indigo-500/15 text-indigo-300",
+      amber: "bg-amber-500/15 text-amber-300",
+    }[tone];
+    const icon = left ? "fa-check" : error?.moved ? "fa-right-left" : opensAt ? "fa-hourglass-half" : "fa-video";
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
-        <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-8 text-center">
-          <div
-            className={`mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full ${
-              left ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"
-            }`}
-          >
-            <i className={`fas ${left ? "fa-check" : "fa-video"} text-2xl`} aria-hidden="true" />
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4 sm:px-6">
+        <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-10 text-center">
+          <div className={`mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full ${toneCls}`}>
+            <i className={`fas ${icon} text-2xl`} aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-semibold text-white">{left ? "You left the class" : error?.moved ? "Class moved to Google Meet" : "Can't open the class"}</h1>
+          <h1 className="text-3xl md:text-4xl font-semibold text-white">
+            {left ? "You left the class" : error?.title || (opensAt ? "Your class hasn't opened yet" : "Can't open the class")}
+          </h1>
           <p className="mt-3 text-base text-slate-200">
             {left ? "Your attendance has been recorded. You can rejoin while the class is running." : error.text}
+            {!left && error?.next && <> Next class: <strong className="text-indigo-200 font-semibold">{dayTime(error.next, tz)} {getTimezoneAbbr(tz)}</strong>.</>}
           </p>
+          {opensAt && opensAt > now + skew && (
+            <p className="mt-4 text-lg font-semibold text-indigo-200">
+              Opens in <span className="tabular-nums">{clock(opensAt - (now + skew))}</span>
+              <span className="block text-sm font-normal text-slate-300">This page opens the class by itself.</span>
+            </p>
+          )}
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-            {left && (
+            {(left || error?.retry || error?.moved) && (
               <button
                 type="button"
                 onClick={() => window.location.reload()}
                 className="h-11 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-base font-semibold"
               >
-                Rejoin
+                {left ? "Rejoin" : error?.moved ? "Go to Google Meet" : "Try again"}
               </button>
-            )}
-            {error?.meetLink && (
-              <a
-                href={error.meetLink}
-                className="h-11 px-5 inline-flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-base font-semibold"
-              >
-                Open in Google Meet
-              </a>
             )}
             <Link
               to={homeFor(role)}
@@ -280,6 +338,16 @@ export default function ClassroomPage() {
               Back to my dashboard
             </Link>
           </div>
+          {!left && !error?.moved && (
+            <a
+              href={waLink(`Hi, I can't open my class (class ${s?.id || id}). ${error?.text || ""}`)}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300 hover:text-emerald-200"
+            >
+              <i className="fab fa-whatsapp text-base" aria-hidden="true" /> Need help? Message us on WhatsApp
+            </a>
+          )}
         </div>
       </div>
     );
@@ -292,7 +360,7 @@ export default function ClassroomPage() {
           <i className="fas fa-arrow-left" aria-hidden="true" /> Dashboard
         </Link>
         <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-base font-semibold text-white">{s?.title || "Opening your class…"}</p>
+          <h1 className="truncate text-base sm:text-lg font-semibold text-white">{s?.title || "Opening your class…"}</h1>
           {s && (
             <p className="truncate text-sm text-slate-300">
               {s.course_title && <span>{s.course_title}</span>}
@@ -305,7 +373,7 @@ export default function ClassroomPage() {
                 <span>
                   {" · "}
                   <i className="fas fa-clock text-cyan-300 mr-1" aria-hidden="true" />
-                  <span className="text-cyan-200 font-semibold">{classTimes(s)}</span>
+                  <span className="text-cyan-200 font-semibold">{classTimes(s, tz)}</span>
                 </span>
               )}
             </p>

@@ -233,7 +233,8 @@ const AppInner = () => {
         {/* Global Overlays */}
         <section className="relative z-[9999]">
           {authMounted && <OptionalPart><AuthModals /></OptionalPart>}
-          {isLoggedIn && <OptionalPart><CompleteProfileGate /></OptionalPart>}
+          {/* Not over a class in progress: the profile form waits until they leave. */}
+          {isLoggedIn && !isClassroom && <OptionalPart><CompleteProfileGate /></OptionalPart>}
           <ToastContainer
             position="top-right"
             autoClose={4000}

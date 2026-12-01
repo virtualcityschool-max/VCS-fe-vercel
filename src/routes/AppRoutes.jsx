@@ -4,7 +4,7 @@ import { useSelector, useDispatch } from "react-redux";
 import { setAuthModal } from "../store/slices/uiSlice";
 import { LoadingSpinner } from "../components/ui";
 import ImpersonationBanner from "../components/common/ImpersonationBanner";
-import { restoreAdminSession } from "../utils/impersonate";
+import { isImpersonating, restoreAdminSession } from "../utils/impersonate";
 
 // Public pages load eagerly - anonymous visitors and prerendering hit these directly.
 import PublicHome from "../pages/public/PublicHome";
@@ -179,6 +179,30 @@ const ClassroomGate = () => {
   const { isLoggedIn, isInitialized, role } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   if (!isInitialized) return <LoadingSpinner />;
+  // An admin "logged in as" a student or teacher must not join as them
+  // (it would record their attendance). The server refuses too.
+  if (isLoggedIn && isImpersonating()) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
+        <div className="w-full max-w-xl rounded-2xl border border-amber-400/30 bg-slate-900/80 p-6 sm:p-8 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/15 text-amber-300">
+            <i className="fas fa-user-secret text-2xl" aria-hidden="true" />
+          </div>
+          <h1 className="text-2xl md:text-3xl font-semibold text-white">You are logged in as another user</h1>
+          <p className="mt-3 text-base text-slate-200">
+            Class links don't open while you are viewing as a student or teacher, so their attendance isn't changed.
+          </p>
+          <button
+            type="button"
+            onClick={() => restoreAdminSession(window.location.pathname)}
+            className="mt-6 h-11 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-base font-semibold"
+          >
+            Back to my admin account
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (isLoggedIn && ["student", "teacher", "admin"].includes(role)) return <ClassroomPage />;
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
@@ -202,6 +226,18 @@ const ClassroomGate = () => {
           >
             Log in
           </button>
+        )}
+        {!isLoggedIn && (
+          <p className="mt-4 text-sm text-slate-300">
+            School staff:{" "}
+            <button
+              type="button"
+              onClick={() => dispatch(setAuthModal({ type: "login", adminMode: true }))}
+              className="font-semibold text-indigo-300 hover:text-indigo-200 underline underline-offset-2"
+            >
+              staff login
+            </button>
+          </p>
         )}
         {isLoggedIn && (
           <Link

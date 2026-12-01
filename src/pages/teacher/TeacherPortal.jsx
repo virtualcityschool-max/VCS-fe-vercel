@@ -957,7 +957,7 @@ const TeacherPortal = () => {
         open={tooEarlyOpen}
         variant="primary"
         title="Too Early to Join"
-        message="You can join up to 20 minutes before the scheduled class time."
+        message="You can start your class up to 60 minutes before the scheduled time."
         confirmLabel="Got it"
         cancelLabel={null}
         onConfirm={() => setTooEarlyOpen(false)}

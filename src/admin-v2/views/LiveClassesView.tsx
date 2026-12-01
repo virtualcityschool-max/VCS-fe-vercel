@@ -168,9 +168,9 @@ export const LiveClassesView: React.FC = () => {
     const st = PHASE_STYLE[x.phase as Phase];
     const t = now;
     const timing =
-      x.phase === 'live' ? `Live for ${dur(mins(t - x.start.getTime()))} · ends ${timeOf(x.end)}`
+      x.phase === 'live' ? `Live for ${dur(mins(t - x.start.getTime()))} · ${t > x.end.getTime() ? `running over (planned end ${timeOf(x.end)})` : `ends ${timeOf(x.end)}`}`
       : x.phase === 'late' ? `Was due ${dur(mins(t - x.start.getTime()))} ago`
-      : x.phase === 'missed' ? `${x.start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(tzIana ? { timeZone: tzIana } : {}) })} · ${x.r.status === 'live' ? `teacher not joined · open until ${timeOf(x.end)}` : 'never started'}`
+      : x.phase === 'missed' ? `${x.start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(tzIana ? { timeZone: tzIana } : {}) })} · ${x.r.status === 'live' ? `teacher not joined · open until ${timeOf(liveUntil(x.r))}` : 'never started'}`
       : x.phase === 'soon' || x.phase === 'later' ? `Starts in ${dur(mins(x.start.getTime() - t))}`
       : x.phase === 'cancelled' ? 'Cancelled'
       : `Ended ${timeOf(x.end)}`;
@@ -285,7 +285,9 @@ export const LiveClassesView: React.FC = () => {
               <AlertTriangle className="w-3 h-3" /> Move to Meet
             </button>
           )}
-          {!ended && x.link && (
+          {/* A VCS-classroom link opens whichever class of the series is on now,
+              so a later week's row has no Join (it would open today's class). */}
+          {!ended && x.link && !(x.jaas && x.phase === 'later') && (
             <a
               href={classroomHref(x.link)}
               target="_blank"

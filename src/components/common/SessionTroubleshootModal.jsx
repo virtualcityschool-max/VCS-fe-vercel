@@ -99,7 +99,7 @@ export const SessionTroubleshootModal = ({
                 #1 Most Common
               </span>
             </div>
-            <p className="text-slate-300 text-[12px]">
+            <p className="text-slate-300 text-sm">
               Google Meet checks the Google account active in your <b>Chrome browser</b>, NOT just your login on Virtual City School.
             </p>
             <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs space-y-1.5">
@@ -120,7 +120,7 @@ export const SessionTroubleshootModal = ({
                 Safety Rule
               </span>
             </div>
-            <p className="text-slate-300 text-[12px]">
+            <p className="text-slate-300 text-sm">
               To keep classes orderly, students can join from <b>{STUDENT_EARLY_JOIN_MIN} minutes before the start time</b>. Teachers can open their class up to 60 minutes before.
             </p>
             <ul className="list-disc pl-5 text-slate-300 space-y-1 text-xs">
@@ -141,7 +141,7 @@ export const SessionTroubleshootModal = ({
                 Cache Check
               </span>
             </div>
-            <p className="text-slate-300 text-[12px]">
+            <p className="text-slate-300 text-sm">
               If a class was planned or rescheduled just a few moments ago while your browser tab was already open:
             </p>
             <div className="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-200 text-xs space-y-1.5">
@@ -161,7 +161,7 @@ export const SessionTroubleshootModal = ({
                 Clock Check
               </span>
             </div>
-            <p className="text-slate-300 text-[12px]">
+            <p className="text-slate-300 text-sm">
               Classes are master-scheduled in <b>AST (Arabia Standard Time / Saudi Arabia / GMT+3)</b>.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono text-xs text-center">
@@ -198,7 +198,7 @@ export const SessionTroubleshootModal = ({
                 Student Enrollment
               </span>
             </div>
-            <p className="text-slate-300 text-[12px]">
+            <p className="text-slate-300 text-sm">
               You will only see classes for courses where you have an <b>active enrolled subject</b>.
             </p>
             <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-200 text-xs space-y-1.5">
@@ -218,7 +218,7 @@ export const SessionTroubleshootModal = ({
                 Browser Settings
               </span>
             </div>
-            <p className="text-slate-300 text-[12px]">
+            <p className="text-slate-300 text-sm">
               Google Meet opens in a separate tab or window. If your browser blocks pop-ups, the meeting will not launch.
             </p>
             <ul className="list-disc pl-5 text-slate-300 space-y-1 text-xs">
@@ -239,7 +239,7 @@ export const SessionTroubleshootModal = ({
                   Faculty Policy
                 </span>
               </div>
-              <p className="text-slate-300 text-[12px]">
+              <p className="text-slate-300 text-sm">
                 Teachers must click <b>Start Class</b> within 60 minutes of the scheduled start time.
               </p>
               <p className="text-teal-200 text-xs">
@@ -259,7 +259,7 @@ export const SessionTroubleshootModal = ({
                 Direct Help
               </span>
             </div>
-            <p className="text-slate-300 text-[12px]">
+            <p className="text-slate-300 text-sm">
               If you still cannot enter your meeting, reach out immediately to VCS Admin on WhatsApp:
             </p>
             <a
