@@ -8,9 +8,11 @@ import { SessionChangeButtons, canChangeSession } from '../components/common/Ses
 import { MissedClassesReview } from '../components/MissedClassesReview';
 import { classroomHref } from '../../utils/openMeet';
 import { classEnd, liveUntil } from '../../utils/classEnd';
-import { STUDENT_EARLY_JOIN_MIN } from '../../utils/helper/StartSession';
 // @ts-ignore
 import DigitalSessionClock from '../../components/common/DigitalSessionClock';
+
+// A teacher can open a class up to 60 minutes before its time (same as the server).
+const TEACHER_EARLY_MIN = 60;
 
 type Phase = 'live' | 'late' | 'missed' | 'soon' | 'later' | 'ended' | 'cancelled';
 
@@ -124,9 +126,11 @@ export const LiveClassesView: React.FC = () => {
           // they leave. So show WHEN they joined, never "in the class now".
           teacherJoinedAt: (att.find((a: any) => a.participant_role === 'teacher' && a.joined_at) || {}).joined_at || null,
           teacherJoined,
-          // Room can't change once students may join (15 min before) or anyone has joined.
+          // Room can't change once the teacher may open the class (60 min before)
+          // or anyone has joined: a teacher already in Meet would be split from
+          // the students.
           switchLocked: r.status === 'live' || att.some((a: any) => a.joined_at)
-            || t >= start.getTime() - STUDENT_EARLY_JOIN_MIN * 60000,
+            || t >= start.getTime() - TEACHER_EARLY_MIN * 60000,
           studentsNow: studentsAtt.filter(inNow).length,
           present: studentsAtt.filter((a: any) => a.status === 'present').length,
           late: studentsAtt.filter((a: any) => a.status === 'late').length,
