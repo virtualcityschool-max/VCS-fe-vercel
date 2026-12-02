@@ -12,7 +12,6 @@ import { classEnd, liveUntil } from '../../utils/classEnd';
 import DigitalSessionClock from '../../components/common/DigitalSessionClock';
 
 // A teacher can open a class up to 60 minutes before its time (same as the server).
-const TEACHER_EARLY_MIN = 60;
 
 type Phase = 'live' | 'late' | 'missed' | 'soon' | 'later' | 'ended' | 'cancelled';
 
@@ -126,11 +125,10 @@ export const LiveClassesView: React.FC = () => {
           // they leave. So show WHEN they joined, never "in the class now".
           teacherJoinedAt: (att.find((a: any) => a.participant_role === 'teacher' && a.joined_at) || {}).joined_at || null,
           teacherJoined,
-          // Room can't change once the teacher may open the class (60 min before)
-          // or anyone has joined: a teacher already in Meet would be split from
-          // the students.
-          switchLocked: r.status === 'live' || att.some((a: any) => a.joined_at)
-            || t >= start.getTime() - TEACHER_EARLY_MIN * 60000,
+          // Room can't change once anyone has pressed Join (teacher or student):
+          // they would be split from the others. Until then it can be switched,
+          // even when the class is due now (founder 2026-12-02).
+          switchLocked: att.some((a: any) => a.joined_at),
           studentsNow: studentsAtt.filter(inNow).length,
           present: studentsAtt.filter((a: any) => a.status === 'present').length,
           late: studentsAtt.filter((a: any) => a.status === 'late').length,
@@ -266,8 +264,8 @@ export const LiveClassesView: React.FC = () => {
               </a>
             </div>
           )}
-          {/* Not once students can join or the class is running: that would split it between two rooms. */}
-          {!ended && canResolve && !x.switchLocked && x.phase !== 'live' && x.phase !== 'late' && (
+          {/* Hidden once someone has joined: that would split the class between two rooms. */}
+          {!ended && canResolve && !x.switchLocked && (
             <button
               type="button"
               onClick={() => setVideoProvider(x.id, x.jaas ? 'meet' : 'jaas')}
