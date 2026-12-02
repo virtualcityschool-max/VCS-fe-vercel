@@ -119,6 +119,15 @@ const homeFor = (role) =>
 
 const FINISHED = ["ended", "cancelled", "missed"];
 
+// When the video connection fails (often a phone that went to another app,
+// which pauses the page), rejoin by ourselves this many times in this many
+// minutes before showing the error screen.
+const AUTO_REJOINS = 3;
+const AUTO_REJOIN_WINDOW_MS = 10 * 60000;
+
+// The page opened inside WhatsApp / Facebook / Instagram's own browser.
+const IN_APP_BROWSER = typeof navigator !== "undefined" && /WhatsApp|FBAN|FBAV|Instagram|; wv\)/i.test(navigator.userAgent || "");
+
 export default function ClassroomPage() {
   const { id } = useParams();
   const role = useSelector((s) => s.auth.role);
@@ -126,7 +135,7 @@ export default function ClassroomPage() {
   const holder = useRef(null);
   const apiRef = useRef(null);
   const [info, setInfo] = useState(null);
-  // { title?, text, next? (class time when too early), moved?, retry? }
+  // { title?, text, next? (class time when too early), moved?, retry?, code? (video error name) }
   const [error, setError] = useState(null);
   const [left, setLeft] = useState(false);
   const [live, setLive] = useState(null); // status poll: started? teacher in?
@@ -134,6 +143,15 @@ export default function ClassroomPage() {
   const [now, setNow] = useState(() => Date.now());
   const [teacherArrived, setTeacherArrived] = useState(false); // short "teacher joined" banner
   const teacherWasIn = useRef(null);
+  // Each automatic rejoin opens the room again (fresh token, no pre-join screen).
+  const [attempt, setAttempt] = useState(0);
+  const [reconnecting, setReconnecting] = useState(false);
+  const rejoins = useRef([]); // times of the automatic rejoins
+  const waitingRejoin = useRef(null); // visibilitychange listener while the page is hidden
+
+  useEffect(() => () => {
+    if (waitingRejoin.current) document.removeEventListener("visibilitychange", waitingRejoin.current);
+  }, []);
 
   const closeRoom = () => {
     apiRef.current?.dispose();
@@ -255,7 +273,8 @@ export default function ClassroomPage() {
         width: "100%",
         height: "100%",
         configOverwrite: {
-          prejoinConfig: { enabled: true },
+          // An automatic rejoin goes straight back in.
+          prejoinConfig: { enabled: attempt === 0 },
           disableDeepLinking: true,
           // No "invite people" / copy-room-link: the only way in is the VCS
           // class link, which checks the login and the enrolment.
@@ -266,20 +285,48 @@ export default function ClassroomPage() {
         },
         interfaceConfigOverwrite: { SHOW_PROMOTIONAL_CLOSE_PAGE: false, MOBILE_APP_PROMO: false },
       });
+      api.addListener("videoConferenceJoined", () => setReconnecting(false));
       api.addListener("readyToClose", () => {
         setLeft(true);
         api.dispose();
         apiRef.current = null;
       });
-      // A failure inside the video room (key refused, monthly user limit,
-      // connection lost for good): our own message with a retry, not 8x8's.
+      // A failure inside the video room. Most are a lost connection (a phone
+      // that switched to another app, weak Wi-Fi): rejoin by ourselves, once
+      // the page is on screen again. Only when that keeps failing (or the
+      // key / user limit is refused every time) show our message, with the
+      // error's name so a screenshot tells us what happened.
       api.addListener("errorOccurred", (ev) => {
-        if (!ev?.error?.isFatal) return;
+        const err = ev?.error || {};
+        if (!err.isFatal) return;
+        const code = [err.type, err.name].filter(Boolean).join(" · ") || "unknown";
+        console.warn("[classroom] video error", code, err.message || "");
         api.dispose();
         apiRef.current = null;
+        const t = Date.now();
+        rejoins.current = rejoins.current.filter((x) => t - x < AUTO_REJOIN_WINDOW_MS);
+        if (rejoins.current.length < AUTO_REJOINS) {
+          rejoins.current.push(t);
+          setReconnecting(true);
+          const rejoin = () => {
+            if (document.visibilityState === "hidden") return;
+            document.removeEventListener("visibilitychange", rejoin);
+            waitingRejoin.current = null;
+            setAttempt((a) => a + 1);
+          };
+          if (document.visibilityState === "hidden") {
+            waitingRejoin.current = rejoin;
+            document.addEventListener("visibilitychange", rejoin);
+          } else {
+            setTimeout(rejoin, 2000);
+          }
+          return;
+        }
+        setReconnecting(false);
         setError({
           title: "The class video stopped",
-          text: "Something went wrong with the class video. Try again in a moment; if it keeps happening, message us on WhatsApp.",
+          text: "We tried to reconnect a few times but the class video keeps stopping. Check your internet and try again; if it keeps happening, message us on WhatsApp.",
+          code,
           retry: true,
         });
       });
@@ -290,7 +337,7 @@ export default function ClassroomPage() {
       apiRef.current?.dispose();
       apiRef.current = null;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   const s = info?.session;
 
@@ -315,6 +362,12 @@ export default function ClassroomPage() {
             {left ? "Your attendance has been recorded. You can rejoin while the class is running." : error.text}
             {!left && error?.next && <> Next class: <strong className="text-indigo-200 font-semibold">{dayTime(error.next, tz)} {getTimezoneAbbr(tz)}</strong>.</>}
           </p>
+          {!left && error?.code && (
+            <p className="mt-3 text-sm text-slate-300">
+              {IN_APP_BROWSER && <span className="block mb-1 text-amber-200">Tip: open the class link in Chrome or Safari, not inside WhatsApp, and keep this page open during class.</span>}
+              Error code: <span className="font-mono">{error.code}</span>
+            </p>
+          )}
           {opensAt && opensAt > now + skew && (
             <p className="mt-4 text-lg font-semibold text-indigo-200">
               Opens in <span className="tabular-nums">{clock(opensAt - (now + skew))}</span>
@@ -340,7 +393,7 @@ export default function ClassroomPage() {
           </div>
           {!left && !error?.moved && (
             <a
-              href={waLink(`Hi, I can't open my class (class ${s?.id || id}). ${error?.text || ""}`)}
+              href={waLink(`Hi, I can't open my class (class ${s?.id || id}). ${error?.text || ""}${error?.code ? ` Error code: ${error.code}` : ""}`)}
               target="_blank"
               rel="noreferrer"
               className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300 hover:text-emerald-200"
@@ -404,7 +457,20 @@ export default function ClassroomPage() {
           )}
         </div>
       )}
-      <div ref={holder} className="flex-1 min-h-0 bg-black">
+      {IN_APP_BROWSER && (
+        <p className="px-4 py-1.5 text-center text-xs sm:text-sm text-amber-200 bg-amber-500/10 border-b border-amber-400/20 shrink-0">
+          Keep this page open during class. Going to another app can stop the video; for the best result open the link in Chrome or Safari.
+        </p>
+      )}
+      <div ref={holder} className="relative flex-1 min-h-0 bg-black">
+        {reconnecting && (
+          <div role="status" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/80 text-slate-100 text-base text-center px-4">
+            <span className="inline-flex items-center gap-3 font-semibold">
+              <i className="fas fa-spinner animate-spin text-cyan-300" aria-hidden="true" /> Connection lost. Reconnecting to your class…
+            </span>
+            <span className="text-sm text-slate-300">You don't need to do anything.</span>
+          </div>
+        )}
         {!info && (
           <div className="h-full flex items-center justify-center text-slate-200 text-base gap-3">
             <i className="fas fa-spinner animate-spin" aria-hidden="true" /> Opening your class…

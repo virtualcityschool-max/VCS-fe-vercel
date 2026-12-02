@@ -53,6 +53,8 @@ export const AdminPlanClassModal: React.FC<{
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
   const [title, setTitle] = useState<string>('');
   const [classMinutes, setClassMinutes] = useState<number>(60);
+  // Where a new class runs: the VCS classroom by default (founder 2026-12-03).
+  const [videoProvider, setVideoProvider] = useState<'jaas' | 'meet'>('jaas');
 
   // Scheduling fields
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -277,6 +279,11 @@ export const AdminPlanClassModal: React.FC<{
         is_recurring: isRecurringSeries,
       };
 
+      // A moved or make-up class stays where the old one ran (the backend decides).
+      if (!reschedule) {
+        payload.video_provider = videoProvider;
+      }
+
       if (isRecurringSeries) {
         payload.recurrence_days = [dayCode];
         payload.recurrence_end_date = calculatedEndDate;
@@ -329,7 +336,7 @@ export const AdminPlanClassModal: React.FC<{
     if (createdSession?.meeting_link) {
       navigator.clipboard.writeText(createdSession.meeting_link);
       setCopiedLink(true);
-      toastManager.success('Google Meet link copied to clipboard!');
+      toastManager.success(createdSession?.video_provider === 'jaas' ? 'Class link copied to clipboard!' : 'Google Meet link copied to clipboard!');
       setTimeout(() => setCopiedLink(false), 2500);
     }
   };
@@ -340,6 +347,7 @@ export const AdminPlanClassModal: React.FC<{
     setSelectedTeacherId('');
     setTitle('');
     setClassMinutes(60);
+    setVideoProvider('jaas');
     setCopiedLink(false);
     onClose();
   };
@@ -361,7 +369,7 @@ export const AdminPlanClassModal: React.FC<{
               <p className="text-xs text-slate-400">
                 {reschedule
                   ? `Everything is filled in from the ${isUpcoming ? 'planned' : 'missed'} class. ${isUpcoming ? 'Change the date, time, teacher or title and press Save changes. The class is then booked with the changes and the old one is marked cancelled.' : 'Change the date or time and press the button at the bottom.'}`
-                  : 'Plan a lecture with auto-generated Google Meet & Calendar attendee sync'}
+                  : 'Plan a lecture in the VCS classroom or Google Meet, with Google Calendar attendee sync'}
               </p>
             </div>
           </div>
@@ -389,7 +397,7 @@ export const AdminPlanClassModal: React.FC<{
             {createdSession.meeting_link && (
               <div className="p-4 rounded-xl bg-[#0B0F20] border border-[#232D52] space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">Google Meet Link</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">{createdSession.video_provider === 'jaas' ? 'Class Link (VCS classroom)' : 'Google Meet Link'}</span>
                   <span className="text-xs text-emerald-400 font-semibold">Ready to share on WhatsApp</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -566,6 +574,19 @@ export const AdminPlanClassModal: React.FC<{
                   ))}
                 </select>
               </Field>
+
+              {!reschedule && (
+                <Field label="6. Where the class runs" required hint="Can be changed later with the Meet / VCS classroom button">
+                  <select
+                    value={videoProvider}
+                    onChange={(e) => setVideoProvider(e.target.value as 'jaas' | 'meet')}
+                    className={inputCls}
+                  >
+                    <option value="jaas">VCS classroom (inside the website)</option>
+                    <option value="meet">Google Meet</option>
+                  </select>
+                </Field>
+              )}
             </div>
 
             {/* Mode-specific Fields */}
@@ -796,7 +817,7 @@ export const AdminPlanClassModal: React.FC<{
                       <div className="pt-1 flex items-center gap-1.5 text-xs text-indigo-200/80">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         <span>
-                          All {scheduledClassesList.length} classes share <b>1 master Google Meet room ID</b>. Google Meet rate limits are never exceeded.
+                          All {scheduledClassesList.length} classes share <b>1 class link</b>{videoProvider === 'jaas' ? ' that opens the VCS classroom each week' : ' (one Google Meet room)'}.
                         </span>
                       </div>
                     )}
@@ -827,7 +848,7 @@ export const AdminPlanClassModal: React.FC<{
             {mode === 'now' && (
               <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-center gap-3">
                 <Bolt className="w-5 h-5 shrink-0 text-emerald-400" />
-                <span>This class will be created immediately with Google Meet ready. Teacher and students can enter right away.</span>
+                <span>This class will be created immediately with {videoProvider === 'jaas' && !reschedule ? 'the VCS classroom' : 'Google Meet'} ready. Teacher and students can enter right away.</span>
               </div>
             )}
 
