@@ -11,6 +11,7 @@ import { classEnd, classMinutes } from "../utils/classEnd";
 import { STUDENT_EARLY_JOIN_MIN } from "../utils/helper/StartSession";
 import { getTimezoneAbbr } from "../utils/validation";
 import { waLink } from "../utils/whatsapp";
+import { checkDevices } from "../utils/deviceCheck";
 
 const SCRIPT_ID = "jaas-external-api";
 
@@ -128,6 +129,84 @@ const AUTO_REJOIN_WINDOW_MS = 10 * 60000;
 // The page opened inside WhatsApp / Facebook / Instagram's own browser.
 const IN_APP_BROWSER = typeof navigator !== "undefined" && /WhatsApp|FBAN|FBAV|Instagram|; wv\)/i.test(navigator.userAgent || "");
 
+const UA = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+const IS_WINDOWS = /Windows/i.test(UA);
+const IS_MAC = /Macintosh|Mac OS X/i.test(UA) && !/iPhone|iPad|iPod/i.test(UA);
+// Ask for the camera and microphone on our own page first (Chrome / Edge,
+// not iPhone or in-app browsers). The class video runs in an 8x8 frame that
+// only says "Permission not granted"; here we can tell why and show the fix
+// (2026-12-05: Windows teachers could not unmute).
+const CHECK_DEVICES =
+  typeof navigator !== "undefined" &&
+  !!navigator.mediaDevices?.getUserMedia &&
+  /Chrome|Edg\//.test(UA) &&
+  !/iPhone|iPad|iPod|CriOS/i.test(UA) &&
+  !IN_APP_BROWSER;
+
+const B = ({ children }) => <strong className="text-amber-200 font-semibold">{children}</strong>;
+
+function DeviceHelp({ issue }) {
+  const steps = {
+    browser: [
+      <>Click the <B>lock / settings icon</B> on the left of the address bar (next to virtualcityschool.com).</>,
+      <>Set <B>Camera</B> and <B>Microphone</B> to <B>Allow</B>.</>,
+      <>Click <B>Try again</B> below.</>,
+    ],
+    system: IS_MAC
+      ? [
+          <>Open <B>System Settings → Privacy &amp; Security → Camera</B> and turn it on for your browser (Chrome / Edge).</>,
+          <>Do the same in <B>Privacy &amp; Security → Microphone</B>.</>,
+          <>Quit the browser completely, open it again and open the class link.</>,
+        ]
+      : [
+          <>Press the <B>Windows key</B>, type <B>Camera privacy settings</B> and open it.</>,
+          <>Turn on <B>Camera access</B>, <B>Let apps access your camera</B> and <B>Let desktop apps access your camera</B>.</>,
+          <>Do the same in <B>Microphone privacy settings</B> (type it in the Windows search).</>,
+          <>Check the laptop's <B>camera cover</B> or <B>camera-off key</B> (HP: a key with a crossed-out camera), and any antivirus <B>webcam protection</B>.</>,
+          <>Close all browser windows, open the browser again and open the class link.</>,
+        ],
+    busy: [
+      <>Close other apps that use the camera or microphone: <B>Zoom, Teams, Skype, WhatsApp</B>, the Camera app, or another class tab.</>,
+      <>Click <B>Try again</B> below.</>,
+    ],
+  }[issue.kind];
+  const title = {
+    browser: "Your browser is blocking the camera and microphone",
+    system: IS_WINDOWS ? "Windows is blocking the camera and microphone" : IS_MAC ? "Your Mac is blocking the camera and microphone" : "Your device is blocking the camera and microphone",
+    busy: "Another app is using your camera or microphone",
+  }[issue.kind];
+  return (
+    <div className="absolute inset-0 z-10 overflow-y-auto bg-slate-950 px-4 py-6 sm:py-10">
+      <div className="mx-auto w-full max-w-2xl rounded-2xl border border-amber-400/30 bg-slate-900/90 p-6 sm:p-8">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/15 text-amber-300">
+          <i className="fas fa-microphone-slash text-xl" aria-hidden="true" />
+        </div>
+        <h2 className="text-2xl md:text-3xl font-semibold text-white">{title}</h2>
+        <p className="mt-2 text-base text-slate-200">Others can't hear or see you until this is fixed. It takes a minute:</p>
+        <ol className="mt-4 space-y-3 list-decimal pl-6 text-base text-slate-100">
+          {steps.map((s, i) => <li key={i}>{s}</li>)}
+        </ol>
+        <div className="mt-6 flex flex-col sm:flex-row gap-3">
+          <button type="button" onClick={issue.retry} className="h-11 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-base font-semibold">
+            Try again
+          </button>
+          <button type="button" onClick={issue.skip} className="h-11 px-5 rounded-xl border border-white/15 text-slate-100 text-base font-semibold hover:bg-white/5">
+            Join without camera and mic
+          </button>
+        </div>
+        <a
+          href={waLink(`Hi, my camera/microphone doesn't work in the VCS classroom (${issue.kind}, ${IS_WINDOWS ? "Windows" : IS_MAC ? "Mac" : "other"}).`)}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-emerald-300 hover:text-emerald-200"
+        >
+          <i className="fab fa-whatsapp text-base" aria-hidden="true" /> Still stuck? Message us on WhatsApp
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export default function ClassroomPage() {
   const { id } = useParams();
   const role = useSelector((s) => s.auth.role);
@@ -148,6 +227,8 @@ export default function ClassroomPage() {
   const [reconnecting, setReconnecting] = useState(false);
   const rejoins = useRef([]); // times of the automatic rejoins
   const waitingRejoin = useRef(null); // visibilitychange listener while the page is hidden
+  const [checkingDevices, setCheckingDevices] = useState(false);
+  const [deviceIssue, setDeviceIssue] = useState(null); // { kind, retry(), skip() }
 
   useEffect(() => () => {
     if (waitingRejoin.current) document.removeEventListener("visibilitychange", waitingRejoin.current);
@@ -252,6 +333,23 @@ export default function ClassroomPage() {
       }
       if (cancelled) return;
       setInfo(data);
+      // Camera / microphone first (once per page): show the fix ourselves
+      // instead of 8x8's "Permission not granted".
+      if (CHECK_DEVICES && attempt === 0) {
+        setCheckingDevices(true);
+        for (;;) {
+          const kind = await checkDevices();
+          if (cancelled) return;
+          if (!kind) break;
+          const again = await new Promise((resolve) =>
+            setDeviceIssue({ kind, retry: () => resolve(true), skip: () => resolve(false) }),
+          );
+          setDeviceIssue(null);
+          if (cancelled) return;
+          if (!again) break;
+        }
+        setCheckingDevices(false);
+      }
       try {
         await loadJitsiScript(data.room.split("/")[0]);
       } catch {
@@ -469,6 +567,15 @@ export default function ClassroomPage() {
               <i className="fas fa-spinner animate-spin text-cyan-300" aria-hidden="true" /> Connection lost. Reconnecting to your class…
             </span>
             <span className="text-sm text-slate-300">You don't need to do anything.</span>
+          </div>
+        )}
+        {deviceIssue && <DeviceHelp issue={deviceIssue} />}
+        {checkingDevices && !deviceIssue && (
+          <div role="status" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-slate-950 text-slate-100 text-base text-center px-4">
+            <span className="inline-flex items-center gap-3 font-semibold">
+              <i className="fas fa-microphone text-cyan-300" aria-hidden="true" /> Checking your camera and microphone…
+            </span>
+            <span className="text-sm text-slate-300">If your browser asks, click <strong className="text-cyan-200 font-semibold">Allow</strong>.</span>
           </div>
         )}
         {!info && (
